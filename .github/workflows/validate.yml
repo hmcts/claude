@@ -54,3 +54,6 @@ jobs:
           python scripts/rewrite_plugin_paths.py "$RUNNER_TEMP/plugin" --check
           python scripts/rewrite_plugin_paths.py "$RUNNER_TEMP/plugin" --reverse
           diff -r plugin-draft/hmcts-sdlc-orchestrator "$RUNNER_TEMP/plugin"
+
+      - name: Test SDLC gate hooks
+        run: bash scripts/test_gate_hooks.sh
