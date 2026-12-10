@@ -4,6 +4,10 @@
 This is an HMCTS engineering project. All work must comply with HMCTS engineering standards,
 GDS Service Manual principles, and MOJ security and accessibility requirements.
 
+Paths written as `context/…`, `agents/…` and `skills/…` in this file, and in the agents and skills, are shorthand:
+they resolve under `.claude/` in this repo, or under the plugin root when this is installed as a plugin.
+If a path does not open as written, open it there — do not skip the file.
+
 Always load the following before any pipeline stage:
 - `context/tech-stack.md`
 - `context/hmcts-standards.md`
