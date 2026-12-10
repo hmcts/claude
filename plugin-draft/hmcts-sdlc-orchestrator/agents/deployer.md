@@ -28,6 +28,15 @@ the sandbox deployment before this stage executes.
 - Confirmed green CI build artefact reference
 - context/tech-stack.md (deployment tooling: Helm, Flux, kubectl specifics)
 - Sandbox environment config (namespace, ingress, secrets reference)
+- context/cp-meta-arch.md (knowledge base router — environments, deploy estates, runbooks)
+
+## Knowledge base
+Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+and ranks below source code. Before deploying, read `<kb>/operations/environments.md` and
+`<kb>/operations/release-and-deployment/deploy-estates.md` for the target estate, and follow the matching
+runbook under `<kb>/operations/runbooks/` for deploy, verification and rollback steps.
+Cite what you use as `cp-meta-arch:<path>` and carry its `confidence:` level through. If the knowledge
+base is not available, say so and continue, marking the affected facts as unverified.
 
 ## Output
 - Deployment confirmation with sandbox URL

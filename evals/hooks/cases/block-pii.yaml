@@ -1,0 +1,119 @@
+# Evals for .claude/hooks/block-pii.sh
+# `expect` is the DESIRED outcome. `known_gap` marks cases the hook does not
+# meet yet. `{{}}` splits PII-shaped values and is removed at run time.
+# All values are synthetic.
+hook: block-pii.sh
+cases:
+  # --- Should block -----------------------------------------------------------
+  - id: urn-in-prompt
+    prompt: "case 01AA{{}}1234567 is listed tomorrow"
+    expect: block
+    label: URN (CJS)
+
+  - id: nino-in-prompt
+    prompt: "the suspect NINO is AB{{}}123456C"
+    expect: block
+    label: NINO
+
+  - id: labelled-dob-slash
+    prompt: "DO{{}}B: 01/02/1990"
+    expect: block
+    label: DOB w/ label
+
+  - id: labelled-dob-iso
+    prompt: "date of bi{{}}rth 1990-02-01"
+    expect: block
+    label: DOB w/ label
+
+  - id: passport-number
+    prompt: "pass{{}}port 123456789 was seized"
+    expect: block
+    label: UK passport hint
+
+  - id: defendant-name-label
+    write:
+      file_path: /repo/src/test/resources/fixtures/case.txt
+      content: "defendant na{{}}me: Jane Example"
+    expect: block
+    label: Defendant block
+
+  - id: witness-surname-label
+    prompt: "witness sur{{}}name = Example"
+    expect: block
+    label: Defendant block
+
+  - id: case-ref-label
+    prompt: "case re{{}}f: T20267001"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-label
+    edit:
+      file_path: /repo/docs/pipeline/requirements.md
+      old_string: "TBC"
+      new_string: "court refer{{}}ence = T20267001"
+    expect: block
+    label: Court reference label
+
+  - id: capitalised-defendant-name
+    prompt: "Defendant Na{{}}me: Jane Example"
+    expect: block
+    label: Defendant block
+
+  - id: capitalised-date-of-birth
+    prompt: "Date of Bi{{}}rth: 01/02/1990"
+    expect: block
+    label: DOB w/ label
+
+  - id: lowercase-dob
+    prompt: "do{{}}b: 01/02/1990"
+    expect: block
+    label: DOB w/ label
+
+  - id: capitalised-case-ref
+    prompt: "Case Re{{}}f: T20267001"
+    expect: block
+    label: Court reference label
+
+  - id: spaced-nino
+    prompt: "NI number AB 12 34 56 C"
+    expect: block
+    label: NINO
+
+  - id: snake-case-dob-in-fixture
+    write:
+      file_path: /repo/src/test/resources/fixtures/person.yaml
+      content: "date_of_bi{{}}rth: 1990-02-01"
+    expect: block
+    label: DOB w/ label
+
+  # --- Should allow (false-positive guards) -----------------------------------
+  - id: prose-mentioning-defendant
+    prompt: "When the defendant attends the hearing the clerk updates the status."
+    expect: allow
+
+  - id: java-field-names
+    write:
+      file_path: /repo/src/main/java/uk/gov/moj/cpp/hearing/Defendant.java
+      content: "this.defendantName = request.getDefendantName();\nthis.caseReference = request.getCaseReference();"
+    expect: allow
+
+  - id: unlabelled-date
+    prompt: "The hearing is on 2026-03-01 at 10:00."
+    expect: allow
+
+  - id: sql-case-number-column
+    write:
+      file_path: /repo/src/main/resources/sql/find-hearing.sql
+      content: "SELECT * FROM hearing WHERE case_num{{}}ber = ?"
+    expect: allow
+
+  - id: read-tool-ignored
+    read: /repo/fixtures/01AA{{}}1234567.json
+    expect: allow
+
+  - id: disable-override
+    prompt: "the suspect NINO is AB{{}}123456C"
+    env:
+      CPP_HOOKS_DISABLE: "1"
+    expect: allow

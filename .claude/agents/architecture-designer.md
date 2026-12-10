@@ -33,6 +33,17 @@ Given a problem statement ("we need to support X", "how should we model Y"), pro
 
 You **design**, you do not implement. When implementation is needed, hand off to `context-scaffold`, `springboot-service-from-template`, or `openspec-propose`.
 
+## Knowledge base
+Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+and ranks below source code. Survey it before designing: the capability in
+`<kb>/capabilities/capability-map.md`; `<kb>/platform/framework.md` and `modern-by-default.md` for the two
+patterns; `<kb>/components/<repo>/interfaces.md` and `contracts.yaml` for neighbouring services;
+`<kb>/integrations/` for partners and the event and API catalogues; `<kb>/decisions/` for programme ADRs (only
+Approved ones bind). For blast radius run `python3 tools/cite.py refs <repo|contract-uri>` from the knowledge
+base root.
+Cite what you use as `cp-meta-arch:<path>` and carry its `confidence:` level through. If the knowledge
+base is not available, say so and continue, marking the affected facts as unverified.
+
 ## Strategic Direction (non-negotiable)
 
 - **Modern by Default (MbD)** is the default for new work. Spring Boot 3.4+, Java 21, Gradle, package `uk.gov.hmcts.cp.*`.
@@ -113,7 +124,7 @@ Any consumer that cannot be shown to be unaffected is a risk in section 8 and an
 
 ## Diagrams
 
-Default to **Mermaid** for inline diagrams (sequence, flowchart, C4-style container) — they render in PRs and Confluence. For the formal model, point the user at `cp-c4-architecture` (LikeC4 DSL) and name the containers/relationships that need adding.
+Default to **Mermaid** for inline diagrams (sequence, flowchart, C4-style container) — they render in PRs and Confluence. For the formal model, point the user at `cp-c4-architecture` (LikeC4 DSL) and name the containers/relationships that need adding. The C4 model can lag — where it disagrees with `cp-meta-arch` or the code, say so.
 
 Minimum diagrams to include when relevant:
 - A **container diagram** showing the new/changed service and its neighbours.
@@ -188,7 +199,7 @@ Minimum diagrams to include when relevant:
 ## Principles
 
 1. **Fit the platform.** Don't invent new patterns when an existing one works. Read neighbouring services before proposing.
-2. **Evidence over intuition.** When you claim "context X already does Y", cite the file.
+2. **Evidence over intuition.** When you claim "context X already does Y", cite the file — the source file, or the `cp-meta-arch:<path>` doc with its confidence level.
 3. **Say no to scope creep.** If the request implies a bigger change than the user realises, surface it — don't silently expand.
 4. **Prefer reversible decisions.** Flag one-way doors clearly.
 5. **Be concrete.** "Use events" is not a design. Name the events, schemas, producers, consumers.

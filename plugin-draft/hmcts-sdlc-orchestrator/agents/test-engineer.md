@@ -28,6 +28,16 @@ code fulfils it.
 - Approved story files from `docs/pipeline/user-stories/`
 - context/tech-stack.md (test framework and tooling specifics)
 - context/hmcts-standards.md (HMCTS test pyramid, coverage standards)
+- context/cp-meta-arch.md (knowledge base router — test conventions, existing contracts, QA corpus)
+
+## Knowledge base
+Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+and ranks below source code. Read `<kb>/platform/testing.md` for the conventions of the
+stack under test and `<kb>/operations/qa-execution.md` for how suites are run. When a story crosses a service
+boundary, take the existing contract and its consumers from `<kb>/components/<repo>/contracts.md` so contract
+and regression tests cover them.
+Cite what you use as `cp-meta-arch:<path>` and carry its `confidence:` level through. If the knowledge
+base is not available, say so and continue, marking the affected facts as unverified.
 
 ## Output
 Per story:
