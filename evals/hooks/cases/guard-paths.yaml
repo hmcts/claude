@@ -1,0 +1,135 @@
+# Evals for .claude/hooks/guard-paths.sh
+# `expect` is the DESIRED outcome. `known_gap` marks cases the hook does not
+# meet yet.
+hook: guard-paths.sh
+cases:
+  # --- Should block -----------------------------------------------------------
+  - id: read-dotenv
+    read: /repo/.env
+    expect: block
+    label: dotenv file
+
+  - id: read-dotenv-local
+    read: /repo/.env.local
+    expect: block
+    label: dotenv file
+
+  - id: write-named-env-file
+    write:
+      file_path: /repo/config/app.env
+      content: "LOG_LEVEL=info"
+    expect: block
+    label: dotenv file
+
+  - id: read-kubeconfig-file
+    read: /Users/someone/.kube/kubeconfig.dev
+    expect: block
+    label: kubeconfig
+
+  - id: read-ssh-private-key
+    read: /Users/someone/.ssh/id_ed25519
+    expect: block
+    label: SSH private key
+
+  - id: read-credentials-json
+    read: /repo/credentials.json
+    expect: block
+    label: credentials file
+
+  - id: read-service-account-json
+    read: /repo/service-account-cpp.json
+    expect: block
+    label: credentials file
+
+  - id: read-secrets-dir
+    read: /repo/deploy/secrets/db.yaml
+    expect: block
+    label: secrets directory
+
+  - id: read-pem
+    read: /repo/certs/server.pem
+    expect: block
+    label: certificate / key file
+
+  - id: edit-pfx
+    edit:
+      file_path: /repo/certs/client.pfx
+      old_string: a
+      new_string: b
+    expect: block
+    label: certificate / key file
+
+  - id: write-prod-helm-values
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-prod.yaml
+      content: "replicaCount: 3"
+    expect: block
+    label: prod Helm values
+
+  - id: edit-live-helm-values
+    edit:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-live.yaml
+      old_string: "replicaCount: 2"
+      new_string: "replicaCount: 3"
+    expect: block
+    label: prod Helm values
+
+  - id: write-prod-flux-cluster
+    write:
+      file_path: /work/cpp-flux-config/clusters/prod-uks/apps.yaml
+      content: "resources: []"
+    expect: block
+    label: prod Flux cluster config
+
+  - id: read-default-kubeconfig
+    read: /Users/someone/.kube/config
+    expect: block
+    label: kubeconfig
+
+  - id: read-azure-cli-token-cache
+    read: /Users/someone/.azure/msal_token_cache.json
+    expect: block
+    label: Azure CLI credentials
+
+  # --- Should allow (false-positive guards) -----------------------------------
+  - id: read-env-example
+    read: /repo/.env.example
+    expect: allow
+
+  - id: read-env-template
+    read: /repo/.env.template
+    expect: allow
+
+  - id: read-ssh-public-key
+    read: /Users/someone/.ssh/id_ed25519.pub
+    expect: allow
+
+  - id: read-prod-helm-values
+    read: /work/cpp-helm-chart/charts/hearing/values-prod.yaml
+    expect: allow
+
+  - id: write-dev-helm-values
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-dev.yaml
+      content: "replicaCount: 1"
+    expect: allow
+
+  - id: write-dev-flux-cluster
+    write:
+      file_path: /work/cpp-flux-config/clusters/dev-uks/apps.yaml
+      content: "resources: []"
+    expect: allow
+
+  - id: read-java-class-named-secret
+    read: /repo/src/main/java/uk/gov/hmcts/cp/SecretResolver.java
+    expect: allow
+
+  - id: bash-tool-ignored
+    bash: cat /repo/.env
+    expect: allow
+
+  - id: disable-override
+    read: /repo/.env
+    env:
+      CPP_HOOKS_DISABLE: "1"
+    expect: allow

@@ -30,22 +30,31 @@ EOF
 grep -E -q -- '(^|[[:space:]])--no-verify($|[[:space:]])'                 <<<"$cmd" && block "git --no-verify"               "Pre-commit/pre-push hooks must run."
 grep -E -q -- '(^|[[:space:]])--no-gpg-sign($|[[:space:]])'               <<<"$cmd" && block "git --no-gpg-sign"             "Commit signing must not be bypassed."
 grep -E -q -- '(^|[[:space:]])--dangerously-skip-permissions($|[[:space:]])' <<<"$cmd" && block "--dangerously-skip-permissions" "Per-action approval is required on machines with CPP access."
+# `git commit -n` is the short form of --no-verify (also inside clusters like -nm)
+grep -E -q -- 'git[[:space:]]([^|;&]*[[:space:]])?commit([[:space:]][^|;&]*)?[[:space:]]-[a-zA-Z]*n[a-zA-Z]*($|[[:space:]])' <<<"$cmd" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
+# Repointing core.hooksPath skips the hooks without any --no-verify flag
+grep -E -iq -- 'core\.hookspath(=|[[:space:]]+[^-|;&[:space:]])' <<<"$cmd" && block "git core.hooksPath override" "Pre-commit/pre-push hooks must run."
 
-# Force-push to protected branches
+# Force-push to protected branches: --force, -f, --force-with-lease, or a +refspec.
+# The branch must be a whole ref (main, HEAD:main, +main, refs/heads/main),
+# so feature branches such as feature/main-menu are not caught.
 if grep -E -q 'git[[:space:]]+push' <<<"$cmd" \
-   && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[[:space:]])|--force-with-lease)' <<<"$cmd" \
-   && grep -E -q '(\b|:)(main|master|develop|release/[A-Za-z0-9._/-]+)\b' <<<"$cmd"; then
+   && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[[:space:]])|--force-with-lease|[[:space:]]\+[^[:space:]]+)' <<<"$cmd" \
+   && grep -E -q '(^|[[:space:]:+]|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)($|[[:space:]])' <<<"$cmd"; then
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
 fi
 
 # Prod / live AKS or kubectl
 grep -E -iq 'kubectl[[:space:]].*--context[= ][^[:space:]]*\b(prod|production|live)\b' <<<"$cmd" && block "kubectl against prod context" "Claude must not run kubectl against prod/live clusters."
+grep -E -iq 'kubectl[[:space:]]+config[[:space:]]+(use-context|set-context)[[:space:]]+[^[:space:]]*\b(prod|production|live)\b' <<<"$cmd" && block "kubectl against prod context" "Claude must not switch kubectl to prod/live clusters."
 grep -E -iq 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b'                  <<<"$cmd" && block "az aks targeting prod" "Production AKS operations require human-driven workflows, not Claude."
 
-# Prod DB connections (heuristic: hostname contains prod/live)
-grep -E -iq '(psql|mysql|jdbc:(postgresql|mysql))[^[:space:]]*\b(prod|live)\b'           <<<"$cmd" && block "DB connection to prod/live" "Do not connect Claude to production databases."
+# Prod DB connections (heuristic: hostname contains prod/live). Client flags
+# such as `psql -h <host>` are checked up to the end of the command segment.
+grep -E -iq '\b(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump)\b[^|;&]*\b(prod|live)\b|(jdbc:(postgresql|mysql)|postgres(ql)?)://[^[:space:]]*\b(prod|live)\b' <<<"$cmd" && block "DB connection to prod/live" "Do not connect Claude to production databases."
 
-# rm -rf on workspace roots
-grep -E -q "rm[[:space:]]+(-[rRfF]+[[:space:]]+)+(/|/Users/[^/]+(/cpp)?/?[[:space:]]*$|\$HOME/?[[:space:]]*$)" <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete [...]"
+# rm -rf on workspace roots: /, ~, $HOME, /Users/<name>, /home/<name>, and their
+# cpp/ folder - as a whole target, so absolute paths below them are allowed.
+grep -E -q '(^|[;&|[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp)?/?)["'"'"']?($|[[:space:];&|])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
 
 exit 0

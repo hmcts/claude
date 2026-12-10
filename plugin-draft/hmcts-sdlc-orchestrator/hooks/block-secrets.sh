@@ -29,10 +29,14 @@ esac
 [[ -z "$text" ]] && exit 0
 
 # Patterns: secret-shaped strings we never want pasted.
-# Each entry: "label::regex"
+# Each entry: "label::regex". Regexes are POSIX ERE: inside [...] use
+# [[:space:]], not \s (which there means a literal backslash or 's').
+# A bare Key Vault endpoint is allowed: the Key Vault starter recommended in
+# azure-sdk-guide.md needs it in config, and it grants nothing without RBAC.
 patterns=(
-  "Azure Key Vault URI::[a-z0-9-]+\\.vault\\.azure\\.net"
+  "Azure Key Vault secret URI::[a-z0-9-]+\\.vault\\.azure\\.net/secrets/"
   "Azure Storage key::AccountKey=[A-Za-z0-9+/=]{40,}"
+  "Azure SharedAccessKey::SharedAccessKey=[A-Za-z0-9+/=]{20,}"
   "Azure SAS token::[?&]sig=[A-Za-z0-9%]{20,}"
   "Azure connection string::DefaultEndpointsProtocol=https;AccountName="
   "Azure SP secret env::AZURE_CLIENT_SECRET\\s*=\\s*\\S+"
@@ -43,16 +47,31 @@ patterns=(
   "Kubeconfig marker::client-certificate-data:|client-key-data:"
   "AWS access key::AKIA[0-9A-Z]{16}"
   "GitHub PAT::gh[pousr]_[A-Za-z0-9]{30,}"
+  "GitHub fine-grained PAT::github_pat_[A-Za-z0-9_]{30,}"
+  "Anthropic API key::sk-ant-[A-Za-z0-9_-]{20,}"
+  "Atlassian API token::ATATT[A-Za-z0-9_=-]{20,}"
+  "Entra client secret::(^|[^A-Za-z0-9_~.-])[A-Za-z0-9_.-]{3}[A-Za-z0-9]Q~[A-Za-z0-9_~.-]{31,}"
   "Slack token::xox[baprs]-[A-Za-z0-9-]{10,}"
-  "Generic password assignment::(password|passwd|pwd)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]"
-  "DB connection w/ creds::(postgres|jdbc:postgresql|mysql|jdbc:mysql)://[^/\\s:]+:[^@\\s]+@"
+  "DB connection w/ creds::(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/[:space:]:]+:[^@[:space:]]+@"
 )
 
-for p in "${patterns[@]}"; do
-  label="${p%%::*}"
-  regex="${p##*::}"
-  if grep -E -q -- "$regex" <<<"$text"; then
-    cat >&2 <<EOF
+# Matched case-insensitively, so PASSWORD / DB_PASSWORD env vars are caught.
+# Values starting with $, { or < are placeholders (${DB_PASSWORD}, {{ .x }},
+# <changeme>) and are allowed. The unquoted form must be the whole line, so
+# code such as `this.password = password;` is not mistaken for config.
+patterns_nocase=(
+  "Generic password assignment::(password|passwd|pwd)['\"]?[[:space:]]*[:=][[:space:]]*['\"][^'\"\$<{][^'\"]{7,}['\"]"
+  "Unquoted password in config::^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|pwd)[[:space:]]*[:=][[:space:]]*[^'\"[:space:]\$<{][^[:space:];()]{7,}[[:space:]]*\$"
+)
+
+scan() {
+  local flags="$1"; shift
+  local p label regex
+  for p in "$@"; do
+    label="${p%%::*}"
+    regex="${p#*::}"
+    if grep -E $flags -q -- "$regex" <<<"$text"; then
+      cat >&2 <<EOF
 [block-secrets] Blocked $where: matched pattern "$label".
 
 CPP rule: never paste secrets into Claude. See:
@@ -60,8 +79,12 @@ CPP rule: never paste secrets into Claude. See:
 
 If this is a false positive, redact the value or set CPP_HOOKS_DISABLE=1 for this session.
 EOF
-    exit 2
-  fi
-done
+      exit 2
+    fi
+  done
+}
+
+scan "" "${patterns[@]}"
+scan -i "${patterns_nocase[@]}"
 
 exit 0

@@ -22,6 +22,7 @@ This repo is the canonical home for Claude Code agents, skills, commands, and co
 │   ├── commands/               # Slash commands (e.g. opsx)
 │   ├── context/                # Shared context: tech stack, HMCTS standards, coding standards
 │   └── settings.local.json     # Local Claude Code settings
+├── evals/                      # Evals for the harness: hook tests, plugin mirror drift
 └── openspec/                   # Spec-driven change workflow
     ├── changes/                # In-flight proposals
     ├── specs/                  # Accepted specs

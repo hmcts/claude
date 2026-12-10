@@ -8,10 +8,10 @@ Hooks block tool calls and prompts when input matches a known-bad pattern. They 
 
 | Script | Hook events | What it blocks |
 |---|---|---|
-| `block-secrets.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | Azure Key Vault URIs, SAS/connection strings, SP secrets, JWTs, private keys, kubeconfig markers, AWS keys, GitHub PATs, Slack tokens, password assignments, DB URLs with creds. |
-| `block-pii.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | CJS URNs, NINOs, labelled DOBs, passport hints, defendant/witness/victim labels, court reference labels. |
-| `guard-bash.sh` | `PreToolUse:Bash` | `--no-verify`, `--no-gpg-sign`, `--dangerously-skip-permissions`, force-push to `main`/`master`/`develop`/`release/*`, `kubectl --context …prod…`, `az aks …prod…`, prod DB connections, `rm -rf` on workspace roots. |
-| `guard-paths.sh` | `PreToolUse:Read\|Write\|Edit` | `.env*` (allows `.env.example`/`.sample`/`.template`/`.dist`), `kubeconfig*`, SSH private keys, `credentials*.json`, `*.pem`/`*.key`/`*.pfx`/`*.p12`, paths under `secrets/`. Edits/writes to prod Helm values and prod Flux configs. |
+| `block-secrets.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | Azure Key Vault secret URLs (a bare vault endpoint is allowed, as the Key Vault starter needs it), storage keys, `SharedAccessKey` (Service Bus / Event Hubs), SAS tokens, connection strings, SP secrets, JWTs, private keys, kubeconfig markers, AWS keys, GitHub PATs (classic and fine-grained), Anthropic API keys, Atlassian API tokens, Entra client secrets, Slack tokens, password assignments (any case, quoted or unquoted; `${...}` / `{{ ... }}` placeholders allowed), DB URLs with creds. |
+| `block-pii.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | CJS URNs, NINOs (also spaced), labelled DOBs, passport hints, defendant/witness/victim labels, court reference labels. Labels match in any case; camelCase / snake_case code identifiers are not treated as labels. |
+| `guard-bash.sh` | `PreToolUse:Bash` | `--no-verify`, `git commit -n`, `core.hooksPath` overrides, `--no-gpg-sign`, `--dangerously-skip-permissions`, force-push (incl. `+refspec`) to `main`/`master`/`develop`/`release/*`, `kubectl --context …prod…` and `kubectl config use-context …prod…`, `az aks …prod…`, prod DB connections (`psql -h <prod>`, JDBC URLs), `rm -rf` on `/`, `~`, `$HOME`, `/Users/<name>[/cpp]`. |
+| `guard-paths.sh` | `PreToolUse:Read\|Write\|Edit` | `.env*` (allows `.env.example`/`.sample`/`.template`/`.dist`), `kubeconfig*` and anything under `~/.kube/`, `~/.azure/`, SSH private keys, `credentials*.json`, `*.pem`/`*.key`/`*.pfx`/`*.p12`, paths under `secrets/`. Edits/writes to prod Helm values and prod Flux configs. |
 
 ## Mapping to Don'ts
 
@@ -73,6 +73,8 @@ Set `CPP_HOOKS_DISABLE=1` in the environment to bypass for one session. Use spar
 
 ## Contributing
 
-- New patterns → add to the relevant script and update the smoke test list above.
+- New patterns → add to the relevant script, then add block **and** allow cases to
+  `evals/hooks/cases/<hook>.yaml` and run `python evals/hooks/run_hook_evals.py`.
+  CI runs the same evals on every PR.
 - Refining noisy patterns → prefer narrower regex over removing the rule.
 - Anything cross-team → propose via OpenSpec (`openspec/`) so the change is reviewed.

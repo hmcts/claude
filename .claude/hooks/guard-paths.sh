@@ -46,6 +46,8 @@ esac
 # Path-segment based
 case "$path" in
   */secrets/*|*/.secrets/*|*/private-keys/*) block "secrets directory" ;;
+  */.kube/*)                                 block "kubeconfig" ;;  # default file is ~/.kube/config
+  */.azure/*)                                block "Azure CLI credentials" ;;  # token cache, service principal entries
   *.pem|*.key|*.pfx|*.p12)                   block "certificate / key file" ;;
 esac
 
