@@ -75,6 +75,7 @@ Loaded by agents before any pipeline stage:
 - `.claude/context/tech-stack.md` — Java 21, Spring Boot 3.4+, Angular 19, Azure/AKS, CQRS context services
 - `.claude/context/hmcts-standards.md` — GDS Service Manual, MOJ security, WCAG 2.1 AA
 - `.claude/context/coding-standards.md` — Language and framework conventions used across CPP
+- `.claude/context/cp-meta-arch.md` — Router for the `cp-meta-arch` knowledge base, which every agent consults (read-only) for facts about CPP capabilities, components, contracts and environments. Clone `hmcts/cp-meta-arch` beside your working repo, or set `CP_META_ARCH_HOME`; without it agents continue but mark those facts as unverified.
 
 ## OpenSpec workflow
 
@@ -211,6 +212,7 @@ Shared context in `.claude/context/` that agents load automatically:
 | `coding-standards.md` | Java/Spring Boot conventions, commit message format, PR hygiene, logging and dependency rules |
 | `azure-cloud-native.md` | Cloud-Native posture on Azure + Shared Responsibility Model (auto-loaded) |
 | `logging-standards.md` | Mandatory JSON logging for Spring Boot services (auto-loaded) |
+| `cp-meta-arch.md` | Router for the read-only `cp-meta-arch` knowledge base: where it lives, authority order, and what to look up at each pipeline stage (auto-loaded; the knowledge base itself is queried on demand) |
 | `azure-sdk-guide.md` | Azure SDK usage + Managed Identity patterns (on-demand, loaded by skills) |
 | `cloud-adoption-rationale.md` | Rebuttals to "vendor lock-in" and "cloud is too expensive" arguments (**on-demand only**, not auto-loaded) |
 

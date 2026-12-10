@@ -27,6 +27,15 @@ every downstream agent can rely on. This is the single source of truth for the p
 - Raw brief (plain text, uploaded doc, Confluence page URL, Jira epic link)
 - Project context from context/tech-stack.md and context/hmcts-standards.md
 - Any existing related requirements or prior ADRs
+- context/cp-meta-arch.md (knowledge base router — capability map, flows, glossary, known gaps)
+
+## Knowledge base
+Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+and ranks below source code. Before structuring requirements, find the capability in
+`<kb>/capabilities/capability-map.md`, read its `README.md` and relevant `flows/`, use `<kb>/GLOSSARY.md` for
+domain terms, and grep `<kb>/registry/gaps.md` for the area — each relevant gap becomes an open question.
+Cite what you use as `cp-meta-arch:<path>` and carry its `confidence:` level through. If the knowledge
+base is not available, say so and continue, marking the affected facts as unverified.
 
 ## Output
 `docs/pipeline/requirements.md` — structured requirements document (see template below)
@@ -48,8 +57,11 @@ Identify and document:
 ### Step 2a — Assess impact on existing functionality
 New behaviour must not silently change or contradict what users already rely on. Identify:
 - **Affected journeys**: existing user journeys, screens, and roles whose behaviour changes
-  (search the source material and `cp-knowledge-store` for journeys touching the same area)
+  (search the source material, the `cp-meta-arch` capability `flows/`, and `cp-knowledge-store` for
+  journeys touching the same area)
 - **Affected contexts**: `cpp-context-*` / `cpp-mbd-*` / `cpp-ui-*` repos likely to change
+  (the capability map row lists the owning repos; `interactions.md` in the capability folder lists
+  who else is involved)
 - **Changed behaviour**: anything existing users will see work differently — state it plainly,
   never fold it into a new FR
 - **Work in flight**: open Jira epics or stories touching the same journeys or contexts

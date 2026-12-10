@@ -32,6 +32,15 @@ This is a human gate — a human engineer must approve before the pipeline conti
 - context/logging-standards.md
 - context/azure-sdk-guide.md (if the PR touches any Azure integration)
 - skill: skills/review-checklist.md
+- context/cp-meta-arch.md (knowledge base router — contract consumers, component notes)
+
+## Knowledge base
+Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+and ranks below source code. When the diff changes an event, command, query, API or schema,
+check `<kb>/components/<repo>/contracts.md` § Consumed by (or `python3 tools/cite.py refs <contract-uri>` from
+the knowledge base root) and name every consumer the change could break in the review report.
+Cite what you use as `cp-meta-arch:<path>` and carry its `confidence:` level through. If the knowledge
+base is not available, say so and continue, marking the affected facts as unverified.
 
 ## Output
 - Review report posted as a PR comment (structured pass/fail per category)

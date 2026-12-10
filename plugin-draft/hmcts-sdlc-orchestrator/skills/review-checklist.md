@@ -27,6 +27,7 @@ This overlay adds HMCTS-specific additions the `code-reviewer` agent must apply 
 ### Backward compatibility & conflicts
 - [ ] Every changed event, API, schema, Drools rule, or shared UI component is listed in the design's "Compatibility & Conflicts" section
 - [ ] Event and API changes are additive or versioned — nothing removed or renamed that an existing consumer uses
+- [ ] Existing consumers were identified from the `cp-meta-arch` knowledge base (`components/<repo>/contracts.md` § Consumed by — see `context/cp-meta-arch.md`), not assumed
 - [ ] Liquibase changesets are non-destructive and include rollback
 - [ ] New user-facing behaviour that changes existing behaviour is behind a feature toggle, default off
 - [ ] `@regression` tests for affected journeys exist and pass; none deleted or loosened without justification
