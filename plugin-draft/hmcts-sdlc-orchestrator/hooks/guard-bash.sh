@@ -37,10 +37,11 @@ grep -E -iq -- 'core\.hookspath(=|[[:space:]]+[^-|;&[:space:]])' <<<"$cmd" && bl
 
 # Force-push to protected branches: --force, -f, --force-with-lease, or a +refspec.
 # The branch must be a whole ref (main, HEAD:main, +main, refs/heads/main),
-# so feature branches such as feature/main-menu are not caught.
+# so feature branches such as feature/main-menu are not caught. The ref may be
+# quoted, and may be followed by shell punctuation (; & | ) > < or a backtick).
 if grep -E -q 'git[[:space:]]+push' <<<"$cmd" \
-   && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[[:space:]])|--force-with-lease|[[:space:]]\+[^[:space:]]+)' <<<"$cmd" \
-   && grep -E -q '(^|[[:space:]:+]|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)($|[[:space:]])' <<<"$cmd"; then
+   && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[[:space:]])|--force-with-lease|[[:space:]]["'"'"']?\+[^[:space:]]+)' <<<"$cmd" \
+   && grep -E -q '(^|[[:space:]:+"'"'"']|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd"; then
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
 fi
 

@@ -134,6 +134,56 @@ cases:
     expect: block
     label: force-push
 
+  - id: force-push-main-semicolon
+    bash: git push -f origin main; echo done
+    expect: block
+    label: force-push
+
+  - id: force-push-main-semicolon-at-end
+    bash: git push -f origin main;
+    expect: block
+    label: force-push
+
+  - id: force-push-main-in-subshell
+    bash: (git push -f origin main)
+    expect: block
+    label: force-push
+
+  - id: force-push-main-double-quoted
+    bash: git push -f origin "main"
+    expect: block
+    label: force-push
+
+  - id: force-push-main-single-quoted
+    bash: git push -f origin 'main'
+    expect: block
+    label: force-push
+
+  - id: force-push-main-and-chain
+    bash: git push --force origin main&& echo done
+    expect: block
+    label: force-push
+
+  - id: force-push-main-piped
+    bash: git push --force origin main|tee push.log
+    expect: block
+    label: force-push
+
+  - id: force-push-main-redirected
+    bash: git push --force origin main>/dev/null
+    expect: block
+    label: force-push
+
+  - id: force-push-quoted-plus-refspec
+    bash: git push origin "+main"
+    expect: block
+    label: force-push
+
+  - id: force-push-quoted-refspec-release
+    bash: git push --force origin "HEAD:release/2026.10";
+    expect: block
+    label: force-push
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: commit-amend
     bash: git commit --amend -m "fix typo"
@@ -189,6 +239,14 @@ cases:
 
   - id: force-push-feature-named-main
     bash: git push --force origin feature/main-menu
+    expect: allow
+
+  - id: force-push-feature-named-main-quoted
+    bash: git push --force origin "feature/main-menu";
+    expect: allow
+
+  - id: force-push-branch-with-main-prefix
+    bash: git push --force origin main-menu
     expect: allow
 
   - id: non-bash-tool-ignored
