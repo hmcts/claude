@@ -107,6 +107,8 @@ fi
 #    object literal or an argument list, is allowed):
 #      - a plain identifier with no digits (`password`, `db_password`);
 #      - an attribute path (`self.password`, `process.env.DB_PW`, `args.pw1`);
+#        also with TypeScript ?. and ! (`user?.password`, `form.password!`);
+#      - a generic type with no digits (`FormControl<string>`);
 #      - a variable reference ($DB_PASSWORD, $db_password), a ${NAME}
 #        placeholder or a {{...}} / ${{...}} template expression;
 #      - a stand-in (<your-password>, ********, ${NAME:}, @token@);
@@ -116,7 +118,7 @@ fi
 unquoted='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd)[[:space:]]*[:=][[:space:]]*[^'"'\""'[:space:]][^][:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*$'
 ID='[A-Za-z_][A-Za-z0-9_]*'
 KEY='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*[Pp][Aa][Ss][Ss][Ww]([Oo][Rr])?[Dd]'
-not_literal="$KEY"'[[:space:]]*[:=][[:space:]]*([A-Za-z_.]+|'"$ID"'(\.'"$ID"')+|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$STANDIN"'|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
+not_literal="$KEY"'[[:space:]]*[:=][[:space:]]*([A-Za-z_.]+|'"$ID"'!?(\??\.'"$ID"'!?)+|'"$ID"'(\.'"$ID"')*<[A-Za-z_.,|<>?]+>|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$STANDIN"'|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
 cands="$(grep -E -i -- "$unquoted" <<<"$text" || true)"
 if [[ -n "$cands" ]] && grep -E -v -- "$not_literal" <<<"$cands" >/dev/null; then
   blocked "Unquoted password in config"

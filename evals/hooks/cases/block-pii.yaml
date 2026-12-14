@@ -413,3 +413,32 @@ cases:
       content: "Case Reference:\n2024{{}}0123"
     expect: block
     known_gap: "the value must be on the same line as the label"
+
+  # --- Fifth code review ---
+  - id: gap-fp-name-label-with-capitalised-form-text
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Witness name: Required field"
+    expect: allow
+    known_gap: "any capitalised value after a name label is read as a name"
+
+  - id: gap-second-name-label-on-a-line
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Witness name: n/a, Defendant name: Te{{}}st Per{{}}son"
+    expect: block
+    known_gap: "only the first name label on a line is tested"
+
+  - id: gap-fp-case-ref-holding-a-uuid
+    write:
+      file_path: /repo/docs/notes.md
+      content: "caseRef: 3fa85f64-5717-4562-b3fc-2c96{{}}3f66afa6"
+    expect: allow
+    known_gap: "a UUID after a case-reference label is read as a reference"
+
+  - id: gap-fp-court-number-is-a-room
+    write:
+      file_path: /repo/docs/notes.md
+      content: "courtNumber: 101"
+    expect: allow
+    known_gap: "a courtroom number after a court-number label is read as a reference"

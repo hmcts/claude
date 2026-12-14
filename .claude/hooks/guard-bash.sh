@@ -49,9 +49,10 @@ EOF
 #  5. A grep / rg command is not checked: its arguments are search terms.
 #     This is skipped if a quote was left open, which means the text was not
 #     understood.
-SINK='(^|[[:space:];&|()/`"'"'"'])((ba|z|da|k|fi)?sh|eval|xargs|source|ssh)([[:space:];&|()<`"'"'"']|$)'
+SINK='(^|[[:space:];&|()/`"'"'"'])((ba|z|da|k|fi|c|tc)?sh|eval|xargs|source|ssh|python[0-9.]*|perl|ruby|node|php)([[:space:];&|()<`"'"'"']|$)'
+DOT='(^|[;&|(`])[[:space:]]*\.[[:space:]]'   # the `.` builtin, as a command
 sink=0
-grep -E -q -- "$SINK" <<<"$cmd" && sink=1
+grep -E -q -e "$SINK" -e "$DOT" <<<"$cmd" && sink=1
 
 confused=0
 view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
@@ -73,22 +74,31 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
     }
     # Kept text that holds commands of its own is also read as commands:
     # every quoted script when a shell is named, and any $( ) or backticks.
-    if (sink && body ~ /[;|&()`\n]/) { printf "\n"; norm(body); printf "\n"; reset(); put(" "); return }
+    # Quotes nested in a script are removed the same way ('main' -> main).
+    if (sink && body ~ /[;|&()`\n\047"]/) {
+      if (kind == "d") gsub(/\\"/, "\"", body)
+      printf "\n"; norm(body); printf "\n"; reset(); put(" "); return
+    }
     if (kind == "d" && body ~ /\$\(|`/) extra[++nextra] = body
     gsub(/[;|&()`<>\n]/, " ", body)
     put(body)
   }
-  function norm(s,   i, n, c, d, j, k, e, q, word, strip, line, found, pend, pstrip) {
+  function norm(s,   i, n, c, d, j, k, e, q, word, strip, line, found, pend, pstrip, pq, bd) {
     reset(); prev = ""; pend = ""
     i = 1; n = length(s)
     while (i <= n) {
       c = substr(s, i, 1)
       if (c == "\\") {
         d = substr(s, i + 1, 1)
-        if (d != "\n") put(c d)
+        # \git is git; other escapes are kept; a continuation is joined.
+        if (d ~ /[A-Za-z0-9]/) put(d)
+        else if (d != "\n") put(c d)
         i += 2; continue
       }
-      if (c == "#" && (prev == "" || prev ~ /[ \t\n;|&()`]/)) {
+      # Inside ${ ... } a # is an operator, not a comment.
+      if (c == "$" && substr(s, i + 1, 1) == "{") { bd++; put("${"); i += 2; continue }
+      if (c == "}" && bd > 0) bd--
+      if (c == "#" && bd == 0 && (prev == "" || prev ~ /[ \t\n;|&()`]/)) {
         while (i <= n && substr(s, i, 1) != "\n") i++
         continue
       }
@@ -122,14 +132,15 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
         word = substr(s, j, k - j)
         if (word != "") {
           if (q != "" && substr(s, k, 1) == q) k++
-          if (!sink && head ~ /^[ \t]*(cat|tee)([ \t]|$)/) { pend = word; pstrip = strip }
+          if (!sink && head ~ /^[ \t]*(cat|tee)([ \t]|$)/) { pend = word; pstrip = strip; pq = q }
           put(" "); i = k; continue
         }
       }
       if (c == "\n") {
         printf "\n"; reset(); prev = c; i++
         if (pend != "") {
-          # Skip the body only if its closing line exists.
+          # Skip the body only if its closing line exists, and not when an
+          # unquoted delimiter lets bash run $( ) or backticks in the body.
           k = i; found = 0
           while (k <= n) {
             e = k
@@ -139,7 +150,7 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
             if (line == pend) { found = 1; break }
             k = e + 1
           }
-          if (found) i = e + 1
+          if (found && (pq != "" || substr(s, i, k - i) !~ /\$\(|`/)) i = e + 1
           pend = ""
         }
         continue
@@ -161,7 +172,7 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
 # Start of a command, allowing VAR=value prefixes and wrappers such as sudo.
 PRE='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|command|exec|time|nohup|env)[[:space:]]+)*'
 if [[ "$confused" == 0 ]]; then
-  view="$(grep -E -v -- "${PRE}(([^[:space:]]*/)?([efrz]?grep|rg)|git[[:space:]]+grep)[[:space:]]" <<<"$view" || true)"
+  view="$(grep -E -v -- "${PRE}(([^[:space:]]*/)?([efrz]?grep|rg)|([^[:space:]]*/)?git[[:space:]]+grep)[[:space:]]" <<<"$view" || true)"
 fi
 
 # Lower-cased copies for the prod/live rules, with non-prod / non-live names
@@ -177,8 +188,10 @@ hasl() { grep -E -q  -- "$1" <<<"$lview"; }
 
 # End of a flag or target: whitespace or end of command.
 T='($|[[:space:]<>])'
-# `git`, then any global options (-C <dir>, -c <k=v>, --no-pager ...), up to the subcommand.
-GIT='(^|[[:space:]])git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?)[[:space:]]+)*'
+# `git` (also /usr/bin/git), then any global options (-C <dir>, -c <k=v>,
+# --git-dir <dir>, --no-pager, -p ...), up to the subcommand.
+GITCMD='(^|[[:space:]])([^[:space:]]*/)?git[[:space:]]'
+GIT="${GITCMD}+((-[cC][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace|super-prefix|exec-path|config-env|attr-source)[[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?|-[a-zA-Z])[[:space:]]+)*"
 
 # Hook / signing bypass
 has "(^|[[:space:]])--no-verify$T"                   && block "git --no-verify"               "Pre-commit/pre-push hooks must run."
@@ -193,7 +206,7 @@ has "${GIT}commit([[:space:]].*)?[[:space:]]-[aeiopqsvz]*n[a-zA-Z]*$T" && block 
 # Repointing core.hooksPath skips the hooks without any --no-verify flag.
 # Only `git -c core.hooksPath=...` and `git config core.hooksPath <value>`
 # count; reading, unsetting or grepping for the setting does not.
-hasi "(^|[[:space:]])git[[:space:]](.*[[:space:]])?(-c[[:space:]]+core\\.hookspath=|config[[:space:]]+([^[:space:]]+[[:space:]]+)*core\\.hookspath[[:space:]]+[^-[:space:]<>])" && block "git core.hooksPath override" "Pre-commit/pre-push hooks must run."
+hasi "${GITCMD}(.*[[:space:]])?(-c[[:space:]]+core\\.hookspath=|config[[:space:]]+([^[:space:]]+[[:space:]]+)*core\\.hookspath[[:space:]]+[^-[:space:]<>])" && block "git core.hooksPath override" "Pre-commit/pre-push hooks must run."
 
 # Force-push to protected branches: --force, --force-with-lease, -f (alone or
 # in a cluster such as -fu), or a +refspec - all within the same `git push`.
@@ -234,7 +247,7 @@ if hasl "$DBC" && grep -E -q -- "host=[^[:space:]\"']*\\b(prod|live)\\b" <<<"$lc
 # The last segment may be a glob (~/cpp/cpp-*, ~/.*, ~/cpp/*/).
 # Deeper paths, such as ~/cpp/<repo>/target or /tmp/build, are allowed.
 # rm may be written with a path or a leading backslash (/bin/rm, \rm).
-RM='(^|[[:space:]])\\?([^[:space:]]*/)?rm[[:space:]]'
+RM='(^|[[:space:]])([^[:space:]]*/)?rm[[:space:]]'
 REC='[[:space:]](-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)($|[[:space:]])'
 CHILD='[^/[:space:]*]+'
 HOMEDIR='(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]*]+|/home/[^/[:space:]*]+)'

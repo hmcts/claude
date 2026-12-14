@@ -1051,3 +1051,129 @@ cases:
   - id: psql-docs-file-mentioning-prod
     bash: "cat docs/psql-prod-notes.md"
     expect: allow
+
+  # --- Fifth code review ---
+  - id: force-push-git-with-path
+    bash: "/usr/bin/git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-with-backslash
+    bash: "\\git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-backslash-inside-name
+    bash: "g\\it push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-dir-spaced-option
+    bash: "git --git-dir .git --work-tree . push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-short-global-option
+    bash: "git -p push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: commit-n-git-with-path
+    bash: "/usr/bin/git commit -n -m x"
+    expect: block
+    label: git commit -n
+
+  - id: hookspath-git-with-path
+    bash: "/usr/bin/git -c core.hooksPath=/dev/null commit -m x"
+    expect: block
+    label: core.hooksPath
+
+  - id: rm-rf-backslash-inside-name
+    bash: "r\\m -rf ~/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-single-quoted-target-in-bash-c
+    bash: "bash -c \"rm -rf '/Users/tester/cpp'\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-single-quoted-branch-in-sh-c
+    bash: "sh -c \"git push --force origin 'main'\""
+    expect: block
+    label: force-push
+
+  - id: force-push-escaped-quoted-branch-in-sh-c
+    bash: "sh -c \"git push --force origin \\\"main\\\"\""
+    expect: block
+    label: force-push
+
+  - id: force-push-in-python-c
+    bash: "python3 -c \"import os; os.system('git push --force origin main')\""
+    expect: block
+    label: force-push
+
+  - id: force-push-substitution-in-cat-heredoc
+    bash: "cat <<EOF\n$(git push --force origin main)\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-backticks-in-cat-heredoc
+    bash: "cat <<EOF > notes.md\nrun `git push --force origin main`\nEOF"
+    expect: block
+    label: force-push
+
+  - id: backticks-in-quoted-delimiter-heredoc
+    bash: "cat <<'EOF' > notes.md\nrun `git push --force origin main`\nEOF"
+    expect: allow
+
+  - id: plain-text-in-unquoted-delimiter-heredoc
+    bash: "cat <<EOF > notes.md\nnever git push --force origin main\nEOF"
+    expect: allow
+
+  - id: force-push-heredoc-piped-to-python
+    bash: "cat <<'EOF' | python3\nimport os\nos.system(\"git push --force origin main\")\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-heredoc-piped-to-perl
+    bash: "cat <<'EOF' | perl\nsystem(\"git push --force origin main\");\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-echo-piped-to-dot-builtin
+    bash: "echo \"git push --force origin main\" | . /dev/stdin"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-echo-piped-to-tcsh
+    bash: "echo \"rm -rf ~/cpp\" | tcsh"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-after-hash-in-parameter-expansion
+    bash: "echo ${x:- #}; rm -rf ~/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: comment-after-array-length-expansion
+    bash: "echo ${#arr[@]} # rm -rf ~/cpp"
+    expect: allow
+
+  - id: git-add-dot-then-commit-message
+    bash: "git add . && git commit -m \"docs: never use --no-verify\""
+    expect: allow
+
+  - id: git-no-pager-log
+    bash: "git --no-pager log --oneline -5"
+    expect: allow
+
+  - id: gap-fp-az-aks-list-piped-to-grep-live
+    bash: "az aks list -o table | grep -v live"
+    expect: allow
+    known_gap: "the kubectl and az aks rules match the whole raw command, across pipes"
+
+  - id: gap-fp-commit-message-mentions-kubectl-prod-context
+    bash: "git commit -m \"docs: explain kubectl --context prod-aks is blocked\""
+    expect: allow
+    known_gap: "the kubectl and az aks rules match the whole raw command, including messages"
