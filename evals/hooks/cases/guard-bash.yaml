@@ -184,6 +184,56 @@ cases:
     expect: block
     label: force-push
 
+  - id: no-verify-in-subshell
+    bash: (git commit -m wip --no-verify)
+    expect: block
+    label: --no-verify
+
+  - id: no-verify-semicolon
+    bash: git commit -m wip --no-verify; git push
+    expect: block
+    label: --no-verify
+
+  - id: no-gpg-sign-in-subshell
+    bash: (git commit -m wip --no-gpg-sign)
+    expect: block
+    label: --no-gpg-sign
+
+  - id: skip-permissions-semicolon
+    bash: claude --dangerously-skip-permissions;
+    expect: block
+    label: --dangerously-skip-permissions
+
+  - id: commit-n-in-subshell
+    bash: (git commit -n)
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-semicolon
+    bash: git commit -n; git push
+    expect: block
+    label: git commit -n
+
+  - id: force-short-flag-semicolon
+    bash: git push origin main -f;
+    expect: block
+    label: force-push
+
+  - id: rm-rf-root-in-subshell
+    bash: (rm -rf /)
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-in-subshell
+    bash: (rm -rf ~)
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-redirected
+    bash: rm -rf ~>/dev/null
+    expect: block
+    label: rm -rf
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: commit-amend
     bash: git commit --amend -m "fix typo"

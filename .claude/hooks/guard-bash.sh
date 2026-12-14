@@ -26,12 +26,14 @@ EOF
   exit 2
 }
 
-# Hook / signing bypass
-grep -E -q -- '(^|[[:space:]])--no-verify($|[[:space:]])'                 <<<"$cmd" && block "git --no-verify"               "Pre-commit/pre-push hooks must run."
-grep -E -q -- '(^|[[:space:]])--no-gpg-sign($|[[:space:]])'               <<<"$cmd" && block "git --no-gpg-sign"             "Commit signing must not be bypassed."
-grep -E -q -- '(^|[[:space:]])--dangerously-skip-permissions($|[[:space:]])' <<<"$cmd" && block "--dangerously-skip-permissions" "Per-action approval is required on machines with CPP access."
+# Hook / signing bypass. A flag or target ends at whitespace, end of line, a
+# quote, or shell punctuation (; & | ) > < backtick) - so `(cmd --flag)` and
+# `cmd --flag;` are caught as well as `cmd --flag`.
+grep -E -q -- '(^|[[:space:]])--no-verify($|[][:space:];&|)<>`"'"'"'])'                 <<<"$cmd" && block "git --no-verify"               "Pre-commit/pre-push hooks must run."
+grep -E -q -- '(^|[[:space:]])--no-gpg-sign($|[][:space:];&|)<>`"'"'"'])'               <<<"$cmd" && block "git --no-gpg-sign"             "Commit signing must not be bypassed."
+grep -E -q -- '(^|[[:space:]])--dangerously-skip-permissions($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "--dangerously-skip-permissions" "Per-action approval is required on machines with CPP access."
 # `git commit -n` is the short form of --no-verify (also inside clusters like -nm)
-grep -E -q -- 'git[[:space:]]([^|;&]*[[:space:]])?commit([[:space:]][^|;&]*)?[[:space:]]-[a-zA-Z]*n[a-zA-Z]*($|[[:space:]])' <<<"$cmd" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
+grep -E -q -- 'git[[:space:]]([^|;&]*[[:space:]])?commit([[:space:]][^|;&]*)?[[:space:]]-[a-zA-Z]*n[a-zA-Z]*($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
 # Repointing core.hooksPath skips the hooks without any --no-verify flag
 grep -E -iq -- 'core\.hookspath(=|[[:space:]]+[^-|;&[:space:]])' <<<"$cmd" && block "git core.hooksPath override" "Pre-commit/pre-push hooks must run."
 
@@ -40,7 +42,7 @@ grep -E -iq -- 'core\.hookspath(=|[[:space:]]+[^-|;&[:space:]])' <<<"$cmd" && bl
 # so feature branches such as feature/main-menu are not caught. The ref may be
 # quoted, and may be followed by shell punctuation (; & | ) > < or a backtick).
 if grep -E -q 'git[[:space:]]+push' <<<"$cmd" \
-   && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[[:space:]])|--force-with-lease|[[:space:]]["'"'"']?\+[^[:space:]]+)' <<<"$cmd" \
+   && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[][:space:];&|)<>`"'"'"'])|--force-with-lease|[[:space:]]["'"'"']?\+[^[:space:]]+)' <<<"$cmd" \
    && grep -E -q '(^|[[:space:]:+"'"'"']|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd"; then
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
 fi
@@ -56,6 +58,6 @@ grep -E -iq '\b(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump)\b[^|;&]*\b(prod|l
 
 # rm -rf on workspace roots: /, ~, $HOME, /Users/<name>, /home/<name>, and their
 # cpp/ folder - as a whole target, so absolute paths below them are allowed.
-grep -E -q '(^|[;&|[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp)?/?)["'"'"']?($|[[:space:];&|])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
+grep -E -q '(^|[;&|(`[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp)?/?)["'"'"']?($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
 
 exit 0
