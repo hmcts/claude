@@ -34,7 +34,7 @@ esac
 # A bare Key Vault endpoint is allowed: the Key Vault starter recommended in
 # azure-sdk-guide.md needs it in config, and it grants nothing without RBAC.
 patterns=(
-  "Azure Key Vault secret URI::[a-z0-9-]+\\.vault\\.azure\\.net/secrets/"
+  "Azure Key Vault secret URI::[a-z0-9-]+\\.vault\\.azure\\.net(:[0-9]+)?/+secrets/"
   "Azure Storage key::AccountKey=[A-Za-z0-9+/=]{40,}"
   "Azure SharedAccessKey::SharedAccessKey=[A-Za-z0-9+/=]{20,}"
   "Azure SAS token::[?&]sig=[A-Za-z0-9%]{20,}"
@@ -60,10 +60,11 @@ patterns=(
 # before these patterns run (see below), so a value that is only a placeholder
 # is allowed, while a secret that merely starts with $ or { is still blocked.
 # The unquoted form must be the whole line, so code such as
-# `this.password = password;` is not mistaken for config.
+# `this.password = password;` is not mistaken for config; a trailing
+# `# comment` is allowed after the value.
 patterns_nocase=(
   "Generic password assignment::(password|passwd|pwd)['\"]?[[:space:]]*[:=][[:space:]]*['\"][^'\"]{8,}['\"]"
-  "Unquoted password in config::^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|pwd)[[:space:]]*[:=][[:space:]]*[^'\"[:space:]][^[:space:];()]{7,}[[:space:]]*\$"
+  "Unquoted password in config::^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|pwd)[[:space:]]*[:=][[:space:]]*[^'\"[:space:]][^[:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*\$"
 )
 
 scan() {

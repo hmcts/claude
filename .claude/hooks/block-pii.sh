@@ -40,14 +40,14 @@ patterns=(
 )
 
 # Labels are matched case-insensitively (forms say "Defendant Name:"). In the
-# defendant and court-reference labels the words must be separated by a space
-# or hyphen, so camelCase / snake_case identifiers in code (defendantName =,
+# defendant and court-reference labels the words must be separated by whitespace
+# (space or tab) or a hyphen, so camelCase / snake_case identifiers in code (defendantName =,
 # case_number = ?) are not matched. DOB needs no such rule: it also needs a date.
 patterns_nocase=(
   "DOB w/ label::\\b(DOB|date.of.birth)\\b[^A-Za-z0-9]{0,5}([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})"
   "UK passport hint::\\bpassport\\b[^A-Za-z0-9]{0,5}[0-9]{9}\\b"
-  "Defendant block::\\b(defendant|witness|victim)[ -]+(name|surname)[[:space:]]*[:=]"
-  "Court reference label::\\b(case|court)[ -]+(ref(erence)?|number)[[:space:]]*[:=]"
+  "Defendant block::\\b(defendant|witness|victim)[[:space:]-]+(name|surname)[[:space:]]*[:=]"
+  "Court reference label::\\b(case|court)[[:space:]-]+(ref(erence)?|number)[[:space:]]*[:=]"
 )
 
 scan() {

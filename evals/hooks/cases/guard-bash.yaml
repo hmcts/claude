@@ -234,6 +234,26 @@ cases:
     expect: block
     label: rm -rf
 
+  - id: force-push-with-git-dash-c
+    bash: git -C /work/cpp-context-hearing push --force origin main
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-contents
+    bash: rm -rf ~/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-var-contents
+    bash: rm -rf $HOME/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-workspace-contents
+    bash: rm -Rf ~/cpp/*
+    expect: block
+    label: rm -rf
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: commit-amend
     bash: git commit --amend -m "fix typo"
@@ -311,4 +331,12 @@ cases:
     bash: git push --force origin main
     env:
       CPP_HOOKS_DISABLE: "1"
+    expect: allow
+
+  - id: rm-rf-path-under-home
+    bash: rm -rf ~/cpp/claude/build/*
+    expect: allow
+
+  - id: git-dash-c-push-without-force
+    bash: git -C /work/cpp-context-hearing push origin main
     expect: allow

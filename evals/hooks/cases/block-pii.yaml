@@ -87,6 +87,21 @@ cases:
     expect: block
     label: DOB w/ label
 
+  - id: defendant-label-tab-separated
+    prompt: "defendant\tna{{}}me: A. Example"
+    expect: block
+    label: Defendant block
+
+  - id: court-reference-label-tab-separated
+    prompt: "case\tnum{{}}ber: 12345"
+    expect: block
+    label: Court reference label
+
+  - id: witness-label-double-space
+    prompt: "Witness  Sur{{}}name = Example"
+    expect: block
+    label: Defendant block
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: prose-mentioning-defendant
     prompt: "When the defendant attends the hearing the clerk updates the status."

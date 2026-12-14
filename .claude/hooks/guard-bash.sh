@@ -41,7 +41,7 @@ grep -E -iq -- 'core\.hookspath(=|[[:space:]]+[^-|;&[:space:]])' <<<"$cmd" && bl
 # The branch must be a whole ref (main, HEAD:main, +main, refs/heads/main),
 # so feature branches such as feature/main-menu are not caught. The ref may be
 # quoted, and may be followed by shell punctuation (; & | ) > < or a backtick).
-if grep -E -q 'git[[:space:]]+push' <<<"$cmd" \
+if grep -E -q 'git[[:space:]]([^|;&]*[[:space:]])?push($|[[:space:]])' <<<"$cmd" \
    && grep -E -q -- '(--force\b|(^|[[:space:]])-f($|[][:space:];&|)<>`"'"'"'])|--force-with-lease|[[:space:]]["'"'"']?\+[^[:space:]]+)' <<<"$cmd" \
    && grep -E -q '(^|[[:space:]:+"'"'"']|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd"; then
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
@@ -57,7 +57,8 @@ grep -E -iq 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b'          
 grep -E -iq '\b(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump)\b[^|;&]*\b(prod|live)\b|(jdbc:(postgresql|mysql)|postgres(ql)?)://[^[:space:]]*\b(prod|live)\b' <<<"$cmd" && block "DB connection to prod/live" "Do not connect Claude to production databases."
 
 # rm -rf on workspace roots: /, ~, $HOME, /Users/<name>, /home/<name>, and their
-# cpp/ folder - as a whole target, so absolute paths below them are allowed.
-grep -E -q '(^|[;&|(`[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp)?/?)["'"'"']?($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
+# cpp/ folder - as a whole target or as its whole contents (~/*), so absolute
+# paths below them are allowed.
+grep -E -q '(^|[;&|(`[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp)?(/\*?)?)["'"'"']?($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
 
 exit 0
