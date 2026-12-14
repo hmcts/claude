@@ -75,14 +75,20 @@ done
 # are caught. Each candidate is then checked against the exemptions below.
 
 # 1. Quoted value of 8+ characters: password = "..." / "password": "..."
-#    Exempt only when the whole value is one placeholder: "${NAME}" or
-#    "{{ ... }}". A secret that starts with $ or {, sits beside a placeholder
+#    Exempt only when the whole value is a reference, not a literal:
+#      - one placeholder: "${NAME}" or "{{ ... }}";
+#      - one shell variable, all upper or all lower case: "$DB_PASSWORD";
+#      - one command substitution: "$(cat /run/secrets/pw)";
+#      - a directory held in a pwd key: PWD="/usr/local/app", "pwd": "~/x".
+#    A secret that starts with $ or {, sits beside a placeholder
 #    ("${USER}s3cret"), or is a ${NAME:default} default is still blocked.
 Q="['\"]"; NQ="[^'\"]"   # a quote character / anything but a quote
+VAR='\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*'
 quoted='(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
-whole_placeholder='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\{\{[^{}]*\}\})'"$Q"'$'
-cands="$(grep -E -i -o -- "$quoted" <<<"$text" || true)"
-if [[ -n "$cands" ]] && grep -E -v -- "$whole_placeholder" <<<"$cands" >/dev/null; then
+whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\{\{[^{}]*\}\}|'"$VAR"'|\$\('"$NQ"'*\))'"$Q"'$'
+pwd_directory='^pwd'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q"'[/~.]'
+cands="$(grep -E -i -o -- "$quoted" <<<"$text" | grep -E -i -v -- "$pwd_directory" || true)"
+if [[ -n "$cands" ]] && grep -E -v -- "$whole_reference" <<<"$cands" >/dev/null; then
   blocked "Generic password assignment"
 fi
 
@@ -90,12 +96,16 @@ fi
 #    as the whole line (a trailing `# comment` is allowed). `pwd` is not a key
 #    here: PWD and OLDPWD are shell variables holding a directory. Values
 #    containing ; ( ) [ ] are code, not config, and are not matched.
-#    Exempt when the value is not a literal secret:
-#      - a plain identifier or attribute path with no digits (`password`,
-#        `self.password`, `props.dbPassword`) - an assignment in code;
-#      - an upper-case variable reference ($DB_PASSWORD) or a ${NAME} placeholder.
+#    Exempt when the value is not a literal secret (a trailing comma, as in an
+#    object literal or an argument list, is allowed):
+#      - a plain identifier with no digits (`password`, `db_password`);
+#      - an attribute path (`self.password`, `process.env.DB_PW`, `args.pw1`);
+#      - a variable reference ($DB_PASSWORD, $db_password), a ${NAME}
+#        placeholder or a {{...}} template expression;
+#      - a URL path with no digits (`reset-password: /auth/reset-password`).
 unquoted='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd)[[:space:]]*[:=][[:space:]]*[^'"'\""'[:space:]][^][:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*$'
-not_literal='[:=][[:space:]]*([A-Za-z_.]+|\$[A-Z_][A-Z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_.-]*\})([[:space:]]+#.*)?[[:space:]]*$'
+ID='[A-Za-z_][A-Za-z0-9_]*'
+not_literal='[:=][[:space:]]*([A-Za-z_.]+|'"$ID"'(\.'"$ID"')+|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\{\{[^{}]*\}\}|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
 cands="$(grep -E -i -- "$unquoted" <<<"$text" || true)"
 if [[ -n "$cands" ]] && grep -E -v -- "$not_literal" <<<"$cands" >/dev/null; then
   blocked "Unquoted password in config"

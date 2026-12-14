@@ -644,7 +644,146 @@ cases:
     expect: block
     known_gap: "only checkouts directly under a cpp/ folder in the home directory are recognised"
 
-  - id: gap-rm-rf-in-multiline-quoted-string
+  # --- Second code review: quoting, continuations, sh -c, redirects, non-prod ---
+  - id: force-push-between-apostrophes
+    bash: "echo \"it's\" && git push -f origin main && echo \"it's\""
+    expect: block
+    label: force-push
+
+  - id: force-push-after-quoted-apostrophe
+    bash: "grep \"can't\" f; git push --force origin main; echo 'all done'"
+    expect: block
+    label: force-push
+
+  - id: force-push-line-continuation
+    bash: "git push --force \\\n  origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-in-bash-c
+    bash: "bash -c \"git push --force origin main\""
+    expect: block
+    label: force-push
+
+  - id: no-verify-in-bash-c
+    bash: "bash -c \"git commit -m x --no-verify\""
+    expect: block
+    label: git --no-verify
+
+  - id: force-push-in-eval
+    bash: "eval \"git push -f origin main\""
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-in-bash-lc
+    bash: "bash -lc \"rm -rf ~\""
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-in-multiline-sh-c
     bash: "sh -c 'cd /tmp\nrm -rf /'"
     expect: block
-    known_gap: "quoted strings that span lines are not parsed, and a command passed to sh -c is not inspected"
+    label: rm -rf
+
+  - id: force-push-in-shell-heredoc
+    bash: "bash <<EOF\ngit push -f origin main\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-heredoc
+    bash: "cat <<EOF > notes.txt\nit's a note\nEOF\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: no-verify-after-heredoc-message
+    bash: "git commit -m \"$(cat <<'EOF'\nmessage\nEOF\n)\" --no-verify"
+    expect: block
+    label: git --no-verify
+
+  - id: force-push-after-quoted-heredoc-marker
+    bash: "echo \"<<X\"\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: hookspath-quoted-value-with-space
+    bash: "git config core.hooksPath \"/path with space\""
+    expect: block
+    label: core.hooksPath
+
+  - id: rm-rf-root-with-redirect
+    bash: "rm -rf / > /dev/null"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-with-stderr-redirect
+    bash: "rm -rf ~ 2>/dev/null"
+    expect: block
+    label: rm -rf
+
+  - id: kubectl-use-context-prod-still-blocked
+    bash: "kubectl config use-context cpp-prod-aks"
+    expect: block
+    label: kubectl
+
+  - id: psql-prod-host-still-blocked
+    bash: "psql -h db.prod.example.net hearing"
+    expect: block
+    label: DB connection
+
+  - id: rm-rf-build-redirect-dev-null
+    bash: "rm -rf build > /dev/null 2>&1"
+    expect: allow
+
+  - id: rm-rf-target-stderr-dev-null
+    bash: "rm -rf ./target 2> /dev/null"
+    expect: allow
+
+  - id: read-hookspath-stderr-redirect
+    bash: "git config core.hooksPath 2>/dev/null"
+    expect: allow
+
+  - id: kubectl-use-context-non-prod
+    bash: "kubectl config use-context cpp-non-prod-aks"
+    expect: allow
+
+  - id: kubectl-context-non-live
+    bash: "kubectl --context cpp-non-live get pods"
+    expect: allow
+
+  - id: az-aks-non-prod
+    bash: "az aks get-credentials -n cpp-non-prod-aks -g rg-cpp"
+    expect: allow
+
+  - id: psql-non-prod-host
+    bash: "psql -h db.non-prod.example.net hearing"
+    expect: allow
+
+  - id: heredoc-commit-message-mentions-flags
+    bash: "git commit -m \"$(cat <<'EOF'\nBlock --no-verify and git push --force origin main\n\nIt's done; rm -rf / is covered too\nEOF\n)\""
+    expect: allow
+
+  - id: heredoc-file-mentions-force-push
+    bash: "cat <<EOF > notes.txt\ngit push -f origin main\nEOF"
+    expect: allow
+
+  - id: multiline-commit-message-mentions-no-verify
+    bash: "git commit -m \"line one\nmention --no-verify here\""
+    expect: allow
+
+  - id: escaped-quotes-in-message
+    bash: "echo \"a \\\"quoted\\\" word\" && ls"
+    expect: allow
+
+  - id: find-exec-rm-rf-tmp-files
+    bash: "find . -name '*.tmp' -exec rm -rf {} \\;"
+    expect: allow
+
+  - id: gap-rm-rf-repo-checkout-parent
+    bash: "rm -rf ~/cpp/cpp-context-hearing/.."
+    expect: block
+    known_gap: "'..' is not resolved, so a path that climbs back out of an allowed directory is not recognised"
+
+  - id: gap-force-push-in-python-heredoc
+    bash: "python3 - <<EOF\nimport os; os.system('git push -f origin main')\nEOF"
+    expect: block
+    known_gap: "a here-document is inspected only when it is fed to a shell"

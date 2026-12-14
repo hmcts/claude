@@ -26,26 +26,99 @@ EOF
   exit 2
 }
 
-# Most checks run on a normalised view of the command, one command per line:
-#  1. a quoted single token ("main", '+main', "$HOME") loses its quotes;
-#  2. any other quoted string (a commit message, a SQL statement) is dropped,
-#     so words inside it are never mistaken for flags or targets;
-#  3. the command is split at ; & | ( ) and backticks.
-# (The pipelines below end in a grep that reads all its input, not grep -q,
-# so an early exit cannot fail the pipeline under `set -o pipefail`.)
-# Each rule then has to match within one command, so a flag in one command
-# and a branch name in the next do not combine into a false match.
-view="$(printf '%s\n' "$cmd" \
-  | sed -E -e 's/"([^"[:space:];&|()`<>]*)"/\1/g' \
-           -e "s/'([^'[:space:];&|()\`<>]*)'/\\1/g" \
-           -e 's/"[^"]*"/ /g' \
-           -e "s/'[^']*'/ /g" \
+# Most checks run on a normalised view of the command, one command per line.
+# normalise reads the command left to right, the way a shell does:
+#  1. a backslash-newline continuation is joined;
+#  2. a quoted single token ("main", '+main', "$HOME") loses its quotes;
+#  3. any other quoted string (a commit message, a SQL statement) becomes the
+#     placeholder _Q_, so words inside it are never mistaken for flags or
+#     targets - unless it is the script given to `sh -c` / `bash -c` / `eval`,
+#     which is normalised in turn and checked like any other command;
+#  4. a here-document body is dropped, unless it is fed to a shell.
+# Whichever quote opens first wins, so an apostrophe inside "it's" does not
+# pair up with a later one and hide the commands in between.
+SHELL_C='(^|[[:space:];&|()/])((ba|z|da|k)?sh[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-[a-zA-Z]*c|eval)[[:space:]]+$'
+SHELL_IN='(^|[[:space:];&|()/])(ba|z|da|k)?sh([[:space:]][^;&|()]*)?$'
+HEREDOC='^<(-?)[ 	]*(["'"'"']?)([A-Za-z_][A-Za-z0-9_.-]*)["'"'"']?'
+META='[[:space:];&|()`<>]'
+STOP=$'["\'\\\\<\n]*'
+
+normalise() {
+  local LC_ALL=C
+  local rest="$1" out="" run c body part line delim strip keep hbody
+  local pend_delim="" pend_strip="" pend_keep=""
+  while [[ -n "$rest" ]]; do
+    run="${rest%%$STOP}"
+    out+="$run"; rest="${rest:${#run}}"
+    [[ -z "$rest" ]] && break
+    c="${rest:0:1}"; rest="${rest:1}"
+    case "$c" in
+      \\)
+        if [[ "${rest:0:1}" == $'\n' ]]; then rest="${rest:1}"
+        else out+="\\${rest:0:1}"; rest="${rest:1}"; fi
+        continue ;;
+      \')
+        body="${rest%%\'*}"; rest="${rest:${#body}}"; rest="${rest:1}" ;;
+      \")
+        body=""
+        while :; do
+          part="${rest%%[\"\\]*}"
+          body+="$part"; rest="${rest:${#part}}"
+          [[ -z "$rest" ]] && break
+          if [[ "${rest:0:1}" == '"' ]]; then rest="${rest:1}"; break; fi
+          body+="${rest:1:1}"; rest="${rest:2}"      # backslash escape
+        done ;;
+      '<')
+        if [[ "${rest:0:2}" == "<<" ]]; then out+=" "; rest="${rest:2}"       # here-string
+        elif [[ "$rest" =~ $HEREDOC ]]; then
+          pend_delim="${BASH_REMATCH[3]}"; pend_strip="${BASH_REMATCH[1]}"; pend_keep=""
+          [[ "${out##*$'\n'}" =~ $SHELL_IN ]] && pend_keep=1
+          rest="${rest:${#BASH_REMATCH[0]}}"; out+=" "
+        else out+="<"; fi
+        continue ;;
+      $'\n')
+        out+=$'\n'
+        if [[ -n "$pend_delim" ]]; then
+          hbody=""
+          while [[ -n "$rest" ]]; do
+            line="${rest%%$'\n'*}"; rest="${rest:${#line}}"; rest="${rest:1}"
+            [[ -n "$pend_strip" ]] && while [[ "${line:0:1}" == $'\t' ]]; do line="${line:1}"; done
+            [[ "$line" == "$pend_delim" ]] && break
+            hbody+="$line"$'\n'
+          done
+          [[ -n "$pend_keep" ]] && out+="$(normalise "$hbody")"$'\n'
+          pend_delim=""
+        fi
+        continue ;;
+    esac
+    # A quoted string has just been read into $body.
+    if [[ ! "$body" =~ $META ]]; then out+="$body"
+    elif [[ "$out" =~ $SHELL_C ]]; then out+=$'\n'"$(normalise "$body")"$'\n'
+    else out+="_Q_"; fi
+  done
+  printf '%s\n' "$out"
+}
+
+# Redirections are then removed (a file after > or < is not an argument of the
+# command), and the command is split at ; & | ( ) and backticks. Each rule has
+# to match within one command, so a flag in one command and a branch name in
+# the next do not combine into a false match.
+view="$(normalise "$cmd" \
+  | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
+           -e 's/[<>]+&?[[:space:]]*[^[:space:];|&()`]*/ /g' \
   | tr ';|&()`' '\n\n\n\n\n\n')"
+
+# Lower-cased copy for the prod/live rules, with non-prod / non-live names
+# (cpp-non-prod-aks) neutralised so they are not read as prod.
+nonprod() { tr 'A-Z' 'a-z' | sed -E 's/non[-_]?(production|prod|live)/nonp/g'; }
+lview="$(nonprod <<<"$view")"
+lcmd="$(nonprod <<<"$cmd")"
 
 has()  { grep -E -q  -- "$1" <<<"$view"; }
 hasi() { grep -E -iq -- "$1" <<<"$view"; }
+hasl() { grep -E -q  -- "$1" <<<"$lview"; }
 
-# End of a flag or target: whitespace, end of command, or a redirect.
+# End of a flag or target: whitespace or end of command.
 T='($|[[:space:]<>])'
 # `git`, then any global options (-C <dir>, -c <k=v>, --no-pager ...), up to the subcommand.
 GIT='(^|[[:space:]])git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?)[[:space:]]+)*'
@@ -77,10 +150,10 @@ if grep -E -- "${GIT}push$T" <<<"$view" \
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
 fi
 
-# Prod / live AKS or kubectl
-grep -E -iq 'kubectl[[:space:]].*--context[= ][^[:space:]]*\b(prod|production|live)\b' <<<"$cmd" && block "kubectl against prod context" "Claude must not run kubectl against prod/live clusters."
-grep -E -iq 'kubectl[[:space:]]+config[[:space:]]+(use-context|set-context)[[:space:]]+[^[:space:]]*\b(prod|production|live)\b' <<<"$cmd" && block "kubectl against prod context" "Claude must not switch kubectl to prod/live clusters."
-grep -E -iq 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b'                  <<<"$cmd" && block "az aks targeting prod" "Production AKS operations require human-driven workflows, not Claude."
+# Prod / live AKS or kubectl (non-prod / non-live names are not prod)
+grep -E -q 'kubectl[[:space:]].*--context[= ][^[:space:]]*\b(prod|production|live)\b' <<<"$lcmd" && block "kubectl against prod context" "Claude must not run kubectl against prod/live clusters."
+grep -E -q 'kubectl[[:space:]]+config[[:space:]]+(use-context|set-context)[[:space:]]+[^[:space:]]*\b(prod|production|live)\b' <<<"$lcmd" && block "kubectl against prod context" "Claude must not switch kubectl to prod/live clusters."
+grep -E -q 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b' <<<"$lcmd" && block "az aks targeting prod" "Production AKS operations require human-driven workflows, not Claude."
 
 # Prod DB connections (heuristic: the host contains prod/live). The client
 # must be the command being run, and prod/live must be in the host: a -h /
@@ -88,12 +161,12 @@ grep -E -iq 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b'          
 # A path, search term or message that merely mentions them is not a match.
 DBC="${PRE}([^[:space:]]*/)?(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump)[[:space:]]"
 db_block() { block "DB connection to prod/live" "Do not connect Claude to production databases."; }
-hasi "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)[^[:space:]]*\\b(prod|live)\\b" && db_block
-hasi "${DBC}.*(://|host=)[^[:space:]]*\\b(prod|live)\\b"                                       && db_block
-hasi "(^|[[:space:]])(PGHOST|MYSQL_HOST)=[^[:space:]]*\\b(prod|live)\\b"                        && db_block
-hasi "(jdbc:(postgresql|mysql)|postgres(ql)?)://[^[:space:]]*\\b(prod|live)\\b"                 && db_block
-# A quoted connection string ("host=... user=...") is dropped from the view, so look in the raw command.
-if hasi "$DBC" && grep -E -iq -- "host=[^[:space:]\"']*\\b(prod|live)\\b" <<<"$cmd"; then db_block; fi
+hasl "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)[^[:space:]]*\\b(prod|live)\\b" && db_block
+hasl "${DBC}.*(://|host=)[^[:space:]]*\\b(prod|live)\\b"                                       && db_block
+hasl "(^|[[:space:]])(pghost|mysql_host)=[^[:space:]]*\\b(prod|live)\\b"                        && db_block
+hasl "(jdbc:(postgresql|mysql)|postgres(ql)?)://[^[:space:]]*\\b(prod|live)\\b"                 && db_block
+# A quoted connection string ("host=... user=...") is not in the view, so look in the raw command.
+if hasl "$DBC" && grep -E -q -- "host=[^[:space:]\"']*\\b(prod|live)\\b" <<<"$lcmd"; then db_block; fi
 
 # Recursive rm on a protected directory, as a whole target or as its whole
 # contents (<dir>/ , <dir>/* , <dir>/.):

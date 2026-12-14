@@ -81,10 +81,16 @@ fi
 # Court / case reference: the label in any spelling (case number, case_number,
 # case.ref, caseRef, Court-Reference) followed by a value containing at least
 # three digits. `case_number = ?`, `caseNumber = caseNumber` and
-# "Court number: 3" carry no reference and are not matched.
+# "Court number: 3" carry no reference and are not matched. Nor are:
+#  - phrases where "case" is not a court case ("edge case number: 404",
+#    "use case reference: ...", "switch-case number: ...");
+#  - a value that is a version (v1.2.3, 1.2.3).
 V='[A-Za-z0-9/._-]*'
-court_ref='\b(case|court)[[:space:]_.-]*(ref(erence)?|number)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"']?'"$V[0-9]$V[0-9]$V[0-9]"
-if grep -E -i -q -- "$court_ref" <<<"$text"; then
+NOT_A_CASE='(edge|use|test|corner|switch|base|worst|best|lower|upper|camel|snake|kebab)'
+court_ref='(\b'"$NOT_A_CASE"'[[:space:]-]+)?\b(case|court)[[:space:]_.-]*(ref(erence)?|number)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"']?'"$V[0-9]$V[0-9]$V[0-9]$V"
+refs="$(grep -E -i -o -- "$court_ref" <<<"$text" || true)"
+if [[ -n "$refs" ]] \
+   && grep -E -i -v -- "^$NOT_A_CASE[[:space:]-]|[:=][[:space:]]*[\"']?(v[0-9]+(\\.[0-9]+)+|[0-9]+\\.[0-9]+\\.[0-9]+)\$" <<<"$refs" >/dev/null; then
   blocked "Court reference label"
 fi
 

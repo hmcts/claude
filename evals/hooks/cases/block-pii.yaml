@@ -292,3 +292,42 @@ cases:
     prompt: "ca{{}}se number: 12"
     expect: block
     known_gap: "the value must contain at least three digits"
+
+  # --- Second code review: 'case' that is not a court case ---
+  - id: edge-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "edge case number: 404"
+    expect: allow
+
+  - id: use-case-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "use case reference: section-100"
+    expect: allow
+
+  - id: switch-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "switch-case number: 100"
+    expect: allow
+
+  - id: case-ref-version-value
+    write:
+      file_path: /repo/docs/notes.md
+      content: "case_ref: v1.2.3"
+    expect: allow
+
+  - id: case-number-after-article
+    write:
+      file_path: /repo/docs/notes.md
+      content: "the case number: 12{{}}345"
+    expect: block
+    label: Court reference
+
+  - id: case-ref-after-edge-case-phrase
+    write:
+      file_path: /repo/docs/notes.md
+      content: "edge case number: 404 and case ref: 99{{}}123"
+    expect: block
+    label: Court reference
