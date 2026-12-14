@@ -56,12 +56,14 @@ patterns=(
 )
 
 # Matched case-insensitively, so PASSWORD / DB_PASSWORD env vars are caught.
-# Values starting with $, { or < are placeholders (${DB_PASSWORD}, {{ .x }},
-# <changeme>) and are allowed. The unquoted form must be the whole line, so
-# code such as `this.password = password;` is not mistaken for config.
+# Complete placeholders - ${NAME} and {{ ... }} - are removed from the text
+# before these patterns run (see below), so a value that is only a placeholder
+# is allowed, while a secret that merely starts with $ or { is still blocked.
+# The unquoted form must be the whole line, so code such as
+# `this.password = password;` is not mistaken for config.
 patterns_nocase=(
-  "Generic password assignment::(password|passwd|pwd)['\"]?[[:space:]]*[:=][[:space:]]*['\"][^'\"\$<{][^'\"]{7,}['\"]"
-  "Unquoted password in config::^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|pwd)[[:space:]]*[:=][[:space:]]*[^'\"[:space:]\$<{][^[:space:];()]{7,}[[:space:]]*\$"
+  "Generic password assignment::(password|passwd|pwd)['\"]?[[:space:]]*[:=][[:space:]]*['\"][^'\"]{8,}['\"]"
+  "Unquoted password in config::^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|pwd)[[:space:]]*[:=][[:space:]]*[^'\"[:space:]][^[:space:];()]{7,}[[:space:]]*\$"
 )
 
 scan() {
@@ -85,6 +87,11 @@ EOF
 }
 
 scan "" "${patterns[@]}"
+
+# Drop complete placeholders, then look for password assignments in what is
+# left. ${NAME} takes a plain name only: ${NAME:default} keeps its default
+# value in view, because that default can itself be a secret.
+text="$(sed -E 's/\$\{[A-Za-z_][A-Za-z0-9_.-]*\}//g; s/\{\{[^{}]*\}\}//g' <<<"$text")"
 scan -i "${patterns_nocase[@]}"
 
 exit 0
