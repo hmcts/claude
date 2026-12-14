@@ -26,91 +26,132 @@ EOF
   exit 2
 }
 
-# Most checks run on a normalised view of the command, one command per line.
-# normalise reads the command left to right, the way a shell does:
-#  1. a backslash-newline continuation is joined;
-#  2. a quoted single token ("main", '+main', "$HOME") loses its quotes;
-#  3. any other quoted string (a commit message, a SQL statement) becomes the
-#     placeholder _Q_, so words inside it are never mistaken for flags or
-#     targets - unless it is the script given to `sh -c` / `bash -c` / `eval`,
-#     which is normalised in turn and checked like any other command;
-#  4. a here-document body is dropped, unless it is fed to a shell.
-# Whichever quote opens first wins, so an apostrophe inside "it's" does not
-# pair up with a later one and hide the commands in between.
-SHELL_C='(^|[[:space:];&|()/])((ba|z|da|k)?sh[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-[a-zA-Z]*c|eval)[[:space:]]+$'
-SHELL_IN='(^|[[:space:];&|()/])(ba|z|da|k)?sh([[:space:]][^;&|()]*)?$'
-HEREDOC='^<(-?)[ 	]*(["'"'"']?)([A-Za-z_][A-Za-z0-9_.-]*)["'"'"']?'
-META='[[:space:];&|()`<>]'
-STOP=$'["\'\\\\<\n]*'
+# The rules match the command text itself, so a dangerous command cannot hide
+# inside quotes, a comment, a command substitution or a script handed to a
+# shell. The text is only tidied first, and only in ways that fail closed:
+#
+#  1. Quotes are removed and the quoted text is KEPT as part of the command
+#     ("main" -> main, "$(git push -f ...)" -> git push -f ...).
+#  2. Text that is plainly a message is replaced by the placeholder _Q_:
+#       - the quoted argument of -m / --message / --body / --title / --notes /
+#         --description / --subject / --grep, and of echo / printf;
+#       - the body of a here-document read by cat or tee.
+#     A double-quoted message that contains $( ) or backticks is not replaced;
+#     it is read as commands instead (so `-m "$(cat <<EOF ...)"` still works).
+#  3. Nothing at all is replaced when the command mentions a shell that could
+#     run that text (sh, bash, zsh ..., eval, xargs, source, ssh): piping an
+#     echo to sh, `bash -c`, `bash <<<` and `cat <<EOF | bash` are all checked.
+#  4. Comments and backslash-newline continuations are removed, redirections
+#     are dropped (a file after > or < is not an argument), and the command is
+#     split at ; & | ( ) and backticks. Each rule must match within one
+#     command, so a flag in one command and a branch in the next do not combine.
+#  5. A grep / rg command is not checked: its arguments are search terms.
+#     This is skipped if a quote was left open, which means the text was not
+#     understood.
+SINK='(^|[[:space:];&|()/`"'"'"'])((ba|z|da|k|fi)?sh|eval|xargs|source|ssh)([[:space:];&|()<`"'"'"']|$)'
+sink=0
+grep -E -q -- "$SINK" <<<"$cmd" && sink=1
 
-normalise() {
-  local LC_ALL=C
-  local rest="$1" out="" run c body part line delim strip keep hbody
-  local pend_delim="" pend_strip="" pend_keep=""
-  while [[ -n "$rest" ]]; do
-    run="${rest%%$STOP}"
-    out+="$run"; rest="${rest:${#run}}"
-    [[ -z "$rest" ]] && break
-    c="${rest:0:1}"; rest="${rest:1}"
-    case "$c" in
-      \\)
-        if [[ "${rest:0:1}" == $'\n' ]]; then rest="${rest:1}"
-        else out+="\\${rest:0:1}"; rest="${rest:1}"; fi
-        continue ;;
-      \')
-        body="${rest%%\'*}"; rest="${rest:${#body}}"; rest="${rest:1}" ;;
-      \")
-        body=""
-        while :; do
-          part="${rest%%[\"\\]*}"
-          body+="$part"; rest="${rest:${#part}}"
-          [[ -z "$rest" ]] && break
-          if [[ "${rest:0:1}" == '"' ]]; then rest="${rest:1}"; break; fi
-          body+="${rest:1:1}"; rest="${rest:2}"      # backslash escape
-        done ;;
-      '<')
-        if [[ "${rest:0:2}" == "<<" ]]; then out+=" "; rest="${rest:2}"       # here-string
-        elif [[ "$rest" =~ $HEREDOC ]]; then
-          pend_delim="${BASH_REMATCH[3]}"; pend_strip="${BASH_REMATCH[1]}"; pend_keep=""
-          [[ "${out##*$'\n'}" =~ $SHELL_IN ]] && pend_keep=1
-          rest="${rest:${#BASH_REMATCH[0]}}"; out+=" "
-        else out+="<"; fi
-        continue ;;
-      $'\n')
-        out+=$'\n'
-        if [[ -n "$pend_delim" ]]; then
-          hbody=""
-          while [[ -n "$rest" ]]; do
-            line="${rest%%$'\n'*}"; rest="${rest:${#line}}"; rest="${rest:1}"
-            [[ -n "$pend_strip" ]] && while [[ "${line:0:1}" == $'\t' ]]; do line="${line:1}"; done
-            [[ "$line" == "$pend_delim" ]] && break
-            hbody+="$line"$'\n'
-          done
-          [[ -n "$pend_keep" ]] && out+="$(normalise "$hbody")"$'\n'
-          pend_delim=""
-        fi
-        continue ;;
-    esac
-    # A quoted string has just been read into $body.
-    if [[ ! "$body" =~ $META ]]; then out+="$body"
-    elif [[ "$out" =~ $SHELL_C ]]; then out+=$'\n'"$(normalise "$body")"$'\n'
-    else out+="_Q_"; fi
-  done
-  printf '%s\n' "$out"
-}
-
-# Redirections are then removed (a file after > or < is not an argument of the
-# command), and the command is split at ; & | ( ) and backticks. Each rule has
-# to match within one command, so a flag in one command and a branch name in
-# the next do not combine into a false match.
-view="$(normalise "$cmd" \
-  | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
+confused=0
+view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
+  function reset() { head = ""; tail = "" }
+  function put(t,   u) {
+    if (t == "") return
+    printf "%s", t
+    if (length(head) < 80) head = head t
+    u = tail t; tail = substr(u, length(u) - 79)
+    prev = substr(t, length(t), 1)
+  }
+  # A quoted string has been read: keep it, or replace it if it is a message.
+  function quoted(body, kind, closed) {
+    if (!closed) confused = 1
+    if (closed && !sink && (tail ~ /(^|[ \t])(-[a-zA-Z]*m|--(message|body|title|notes|description|subject|grep))(=|[ \t]+)?$/ || head ~ /^[ \t]*(echo|printf)[ \t]/)) {
+      if (kind == "d" && body ~ /\$\(|`/) { printf "\n"; norm(body); printf "\n"; reset(); put(" ") }
+      else put("_Q_")
+      return
+    }
+    gsub(/[;|&()`<>\n]/, " ", body)
+    put(body)
+  }
+  function norm(s,   i, n, c, d, j, k, e, q, word, strip, line, found, pend, pstrip) {
+    reset(); prev = ""; pend = ""
+    i = 1; n = length(s)
+    while (i <= n) {
+      c = substr(s, i, 1)
+      if (c == "\\") {
+        d = substr(s, i + 1, 1)
+        if (d != "\n") put(c d)
+        i += 2; continue
+      }
+      if (c == "#" && (prev == "" || prev ~ /[ \t\n;|&()`]/)) {
+        while (i <= n && substr(s, i, 1) != "\n") i++
+        continue
+      }
+      if (c == "\047" || c == "\"") {
+        j = i + 1; found = 0
+        while (j <= n) {
+          d = substr(s, j, 1)
+          if (d == "\\" && (c == "\"" || prev == "$")) { j += 2; continue }
+          if (d == c) { found = 1; break }
+          j++
+        }
+        quoted(substr(s, i + 1, j - i - 1), (c == "\"" ? "d" : "s"), found)
+        i = j + 1; continue
+      }
+      if (c == "<" && substr(s, i, 3) == "<<<") { put(" "); i += 3; continue }
+      if (c == "<" && substr(s, i, 2) == "<<") {
+        j = i + 2; strip = 0
+        if (substr(s, j, 1) == "-") { strip = 1; j++ }
+        while (substr(s, j, 1) ~ /[ \t]/) j++
+        q = substr(s, j, 1)
+        if (q == "\047" || q == "\"") j++; else q = ""
+        k = j
+        while (substr(s, k, 1) ~ /[A-Za-z0-9_.-]/) k++
+        word = substr(s, j, k - j)
+        if (word != "") {
+          if (q != "" && substr(s, k, 1) == q) k++
+          if (!sink && head ~ /^[ \t]*(cat|tee)([ \t]|$)/) { pend = word; pstrip = strip }
+          put(" "); i = k; continue
+        }
+      }
+      if (c == "\n") {
+        printf "\n"; reset(); prev = c; i++
+        if (pend != "") {
+          # Skip the body only if its closing line exists.
+          k = i; found = 0
+          while (k <= n) {
+            e = k
+            while (e <= n && substr(s, e, 1) != "\n") e++
+            line = substr(s, k, e - k)
+            if (pstrip) sub(/^\t+/, "", line)
+            if (line == pend) { found = 1; break }
+            k = e + 1
+          }
+          if (found) i = e + 1
+          pend = ""
+        }
+        continue
+      }
+      if (index(";|&()`", c)) { printf "%s", c; reset(); prev = c; i++; continue }
+      put(c); i++
+    }
+  }
+  { all = all $0 "\n" }
+  END { norm(all); printf "\n"; exit (confused ? 3 : 0) }
+' | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
            -e 's/[<>]+&?[[:space:]]*[^[:space:];|&()`]*/ /g' \
-  | tr ';|&()`' '\n\n\n\n\n\n')"
+  | tr ';|&()`' '\n\n\n\n\n\n')" || confused=1
 
-# Lower-cased copy for the prod/live rules, with non-prod / non-live names
-# (cpp-non-prod-aks) neutralised so they are not read as prod.
-nonprod() { tr 'A-Z' 'a-z' | sed -E 's/non[-_]?(production|prod|live)/nonp/g'; }
+# Start of a command, allowing VAR=value prefixes and wrappers such as sudo.
+PRE='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|command|exec|time|nohup|env)[[:space:]]+)*'
+if [[ "$confused" == 0 ]]; then
+  view="$(grep -E -v -- "${PRE}(([^[:space:]]*/)?([efrz]?grep|rg)|git[[:space:]]+grep)[[:space:]]" <<<"$view" || true)"
+fi
+
+# Lower-cased copies for the prod/live rules, with non-prod / non-live names
+# (cpp-non-prod-aks) neutralised so they are not read as prod. "non" must
+# start a word: canon-prod is still prod.
+nonprod() { tr 'A-Z' 'a-z' | sed -E 's/(^|[^a-z0-9])non[-_]?(production|prod|live)/\1nonp/g'; }
 lview="$(nonprod <<<"$view")"
 lcmd="$(nonprod <<<"$cmd")"
 
@@ -122,8 +163,6 @@ hasl() { grep -E -q  -- "$1" <<<"$lview"; }
 T='($|[[:space:]<>])'
 # `git`, then any global options (-C <dir>, -c <k=v>, --no-pager ...), up to the subcommand.
 GIT='(^|[[:space:]])git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?)[[:space:]]+)*'
-# Start of a command, allowing VAR=value prefixes and wrappers such as sudo.
-PRE='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|command|exec|time|nohup|env)[[:space:]]+)*'
 
 # Hook / signing bypass
 has "(^|[[:space:]])--no-verify$T"                   && block "git --no-verify"               "Pre-commit/pre-push hooks must run."

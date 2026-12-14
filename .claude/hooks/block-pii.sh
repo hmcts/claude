@@ -72,25 +72,28 @@ done
 # Defendant / witness / victim name: the label (any case, words separated by
 # whitespace or a hyphen, so camelCase / snake_case identifiers in code are
 # not matched) followed by a value that starts with a capital letter.
-name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)[[:space:]]*[:=].*'
+# Between the separator and the value there may be quotes or Markdown marks
+# (": **Name**", ": #123", ': "x"').
+LEAD='[[:space:]"'"'"'*_#]{0,6}'
+name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)["'"'"']?[[:space:]]*[:=].*'
 names="$(grep -E -i -o -- "$name_label" <<<"$text" || true)"
-if [[ -n "$names" ]] && grep -E -- "^[^:=]*[:=][[:space:]]*[\"']?[A-Z]" <<<"$names" >/dev/null; then
+if [[ -n "$names" ]] && grep -E -- "^[^:=]*[:=]$LEAD[A-Z]" <<<"$names" >/dev/null; then
   blocked "Defendant block"
 fi
 
 # Court / case reference: the label in any spelling (case number, case_number,
 # case.ref, caseRef, Court-Reference) followed by a value containing at least
-# three digits. `case_number = ?`, `caseNumber = caseNumber` and
+# three digits, optionally after a short prefix ("T 20240123"). `case_number = ?`, `caseNumber = caseNumber` and
 # "Court number: 3" carry no reference and are not matched. Nor are:
 #  - phrases where "case" is not a court case ("edge case number: 404",
 #    "use case reference: ...", "switch-case number: ...");
 #  - a value that is a version (v1.2.3, 1.2.3).
 V='[A-Za-z0-9/._-]*'
 NOT_A_CASE='(edge|use|test|corner|switch|base|worst|best|lower|upper|camel|snake|kebab)'
-court_ref='(\b'"$NOT_A_CASE"'[[:space:]-]+)?\b(case|court)[[:space:]_.-]*(ref(erence)?|number)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"']?'"$V[0-9]$V[0-9]$V[0-9]$V"
+court_ref='(\b'"$NOT_A_CASE"'[[:space:]-]+)?\b(case|court)[[:space:]_.-]*(ref(erence)?|number)["'"'"']?[[:space:]]*[:=]'"$LEAD"'([A-Za-z]{1,3}[[:space:]]+)?'"$V[0-9]$V[0-9]$V[0-9]$V"
 refs="$(grep -E -i -o -- "$court_ref" <<<"$text" || true)"
 if [[ -n "$refs" ]] \
-   && grep -E -i -v -- "^$NOT_A_CASE[[:space:]-]|[:=][[:space:]]*[\"']?(v[0-9]+(\\.[0-9]+)+|[0-9]+\\.[0-9]+\\.[0-9]+)\$" <<<"$refs" >/dev/null; then
+   && grep -E -i -v -- "^$NOT_A_CASE[[:space:]-]|[:=]$LEAD(v[0-9]+(\\.[0-9]+)+|[0-9]+\\.[0-9]+\\.[0-9]+)\$" <<<"$refs" >/dev/null; then
   blocked "Court reference label"
 fi
 

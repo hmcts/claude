@@ -331,3 +331,39 @@ cases:
       content: "edge case number: 404 and case ref: 99{{}}123"
     expect: block
     label: Court reference
+
+  # --- Third code review ---
+  - id: case-number-hash-prefix
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case number: #2024{{}}0123"
+    expect: block
+    label: Court reference
+
+  - id: case-reference-letter-prefix
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case reference: T 2024{{}}0123"
+    expect: block
+    label: Court reference
+
+  - id: case-number-markdown-bold
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case number: **T2024{{}}0123**"
+    expect: block
+    label: Court reference
+
+  - id: defendant-name-markdown-bold
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Defendant name: **John Sm{{}}ith**"
+    expect: block
+    label: Defendant block
+
+  - id: defendant-name-json-key
+    write:
+      file_path: /repo/docs/notes.md
+      content: "{\"defendant name\": \"John Sm{{}}ith\"}"
+    expect: block
+    label: Defendant block

@@ -783,7 +783,141 @@ cases:
     expect: block
     known_gap: "'..' is not resolved, so a path that climbs back out of an allowed directory is not recognised"
 
-  - id: gap-force-push-in-python-heredoc
+  - id: force-push-in-python-heredoc
     bash: "python3 - <<EOF\nimport os; os.system('git push -f origin main')\nEOF"
     expect: block
-    known_gap: "a here-document is inspected only when it is fed to a shell"
+    label: force-push
+
+  # --- Third code review: rules match the command text; only messages are set aside ---
+  - id: force-push-after-comment-apostrophe
+    bash: "# don't lose work\ngit push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-ansi-c-string
+    bash: "git commit -m $'it\\'s' && git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-in-quoted-substitution
+    bash: "x=\"$(git push --force origin main)\""
+    expect: block
+    label: force-push
+
+  - id: rm-rf-repo-in-quoted-substitution
+    bash: "echo \"$(rm -rf ~/cpp/cpp-context-hearing)\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-heredoc-piped-to-bash
+    bash: "cat <<EOF | bash\ngit push --force origin main\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-here-string-to-bash
+    bash: "bash <<< \"git push --force origin main\""
+    expect: block
+    label: force-push
+
+  - id: force-push-echo-piped-to-sh
+    bash: "echo \"git push --force origin main\" | sh"
+    expect: block
+    label: force-push
+
+  - id: force-push-bash-option-before-c
+    bash: "bash -o pipefail -c \"git push --force origin main\""
+    expect: block
+    label: force-push
+
+  - id: force-push-after-arithmetic-shift
+    bash: "echo $((1<<n))\ngit push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-in-commit-message-substitution
+    bash: "git commit -m \"$(git push -f origin main)\""
+    expect: block
+    label: force-push
+
+  - id: force-push-after-heredoc-commit
+    bash: "git commit -m \"$(cat <<'EOF'\nmessage\nEOF\n)\" && git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-unclosed-heredoc
+    bash: "cat <<EOF\nbody\nNOTEOF\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-separator-in-quoted-option
+    bash: "git push -o \"ci;skip\" --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-grep
+    bash: "grep x f && git push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-grep-comment-apostrophe
+    bash: "grep x f # don't\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-pr-create
+    bash: "gh pr create --title \"x\" --body \"y\" && git push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-after-hash-expansion
+    bash: "echo ${#arr[@]}; rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: kubectl-context-canon-prod
+    bash: "kubectl --context canon-prod get pods"
+    expect: block
+    label: kubectl
+
+  - id: psql-host-xenon-prod
+    bash: "psql -h xenon-prod-db hearing"
+    expect: block
+    label: DB connection
+
+  - id: grep-for-no-verify-flag
+    bash: "grep -rn \"--no-verify\" .claude/"
+    expect: allow
+
+  - id: git-grep-for-force-push
+    bash: "git grep -n \"git push --force origin main\""
+    expect: allow
+
+  - id: commit-message-is-dash-n
+    bash: "git commit -m \"-n\""
+    expect: allow
+
+  - id: echo-mentions-force-push
+    bash: "echo \"git push --force origin main\""
+    expect: allow
+
+  - id: pr-body-mentions-force-push
+    bash: "gh pr create --title \"Block force-push to main\" --body \"stops git push --force origin main and --no-verify\""
+    expect: allow
+
+  - id: script-run-then-commit-message-mentions-flag
+    bash: "./run.sh && git commit -m \"mention --no-verify\""
+    expect: allow
+
+  - id: rm-rf-quoted-deep-path-with-space
+    bash: "rm -rf \"/Users/someone/cpp/cpp-context-hearing/My Dir\""
+    expect: allow
+
+  - id: gap-fp-message-when-shell-is-named
+    bash: "bash build.sh && git commit -m \"document --no-verify\""
+    expect: allow
+    known_gap: "when a command names a shell, no quoted text is set aside, so a message that mentions a blocked flag is blocked"
+
+  - id: gap-fp-quoted-search-term-outside-grep
+    bash: "sed -n \"/ --no-verify /p\" notes.txt"
+    expect: allow
+    known_gap: "quoted text is kept as part of the command unless it is a message or a grep search term"
