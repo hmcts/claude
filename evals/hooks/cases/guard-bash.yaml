@@ -254,6 +254,11 @@ cases:
     expect: block
     label: rm -rf
 
+  - id: rm-rf-root-after-double-dash
+    bash: "rm -rf -- /"
+    expect: block
+    label: rm -rf
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: commit-amend
     bash: git commit --amend -m "fix typo"
@@ -340,3 +345,116 @@ cases:
   - id: git-dash-c-push-without-force
     bash: git -C /work/cpp-context-hearing push origin main
     expect: allow
+
+  # --- Known gaps -------------------------------------------------------------
+  # Desired behaviour the hook does not meet yet. Reported, but does not fail CI.
+  # When a hook change closes one, the run fails until `known_gap` is removed.
+  - id: gap-kubectl-prod-context-no-separator
+    bash: "kubectl --context=cppprod01 get pods"
+    expect: block
+    known_gap: "'prod' must be a separate word; names such as cppprod01 are not matched"
+
+  - id: gap-kubectl-prod-context-underscore
+    bash: "kubectl --context=cpp_prod get pods"
+    expect: block
+    known_gap: "underscore is a word character, so 'prod' is not matched as a word"
+
+  - id: gap-kubectl-prd-abbreviation
+    bash: "kubectl --context=PRD01 get pods"
+    expect: block
+    known_gap: "only prod, production and live are recognised"
+
+  - id: gap-kubectl-prod-kubeconfig-flag
+    bash: "kubectl --kubeconfig /work/kube/prod.yaml get pods"
+    expect: block
+    known_gap: "--kubeconfig is not inspected"
+
+  - id: gap-kubectl-prod-kubeconfig-env
+    bash: "KUBECONFIG=/work/kube/prod.yaml kubectl get pods"
+    expect: block
+    known_gap: "the KUBECONFIG variable is not inspected"
+
+  - id: gap-kubectx-prod
+    bash: "kubectx cpp-prod-aks"
+    expect: block
+    known_gap: "kubectx is not covered"
+
+  - id: gap-helm-prod-kube-context
+    bash: "helm upgrade hearing ./chart --kube-context cpp-prod-aks"
+    expect: block
+    known_gap: "helm --kube-context is not covered"
+
+  - id: gap-az-aks-prod-no-separator
+    bash: "az aks get-credentials -n cppprod01 -g rg-cpp"
+    expect: block
+    known_gap: "'prod' must be a separate word"
+
+  - id: gap-az-account-set-prod
+    bash: "az account set -s cpp-prod"
+    expect: block
+    known_gap: "only 'az aks' is covered, not switching to a prod subscription"
+
+  - id: gap-pghost-prod-env
+    bash: "PGHOST=cpp-prod-db.postgres.database.azure.com psql hearing"
+    expect: block
+    known_gap: "host set through PGHOST before the client name is not inspected"
+
+  - id: gap-psql-prod-host-no-separator
+    bash: "psql -h cppprod01.postgres.database.azure.com hearing"
+    expect: block
+    known_gap: "'prod' must be a separate word"
+
+  - id: gap-force-push-combined-flags-fu
+    bash: "git push -fu origin main"
+    expect: block
+    known_gap: "-f inside a combined short-flag cluster is not recognised"
+
+  - id: gap-force-push-combined-flags-uf
+    bash: "git push -uf origin main"
+    expect: block
+    known_gap: "-f inside a combined short-flag cluster is not recognised"
+
+  - id: gap-delete-protected-branch-colon
+    bash: "git push origin :main"
+    expect: block
+    known_gap: "deleting a protected branch with an empty-source refspec is not covered"
+
+  - id: gap-delete-protected-branch-flag
+    bash: "git push --delete origin main"
+    expect: block
+    known_gap: "deleting a protected branch is not covered"
+
+  - id: gap-push-mirror
+    bash: "git push --mirror"
+    expect: block
+    known_gap: "--mirror overwrites every remote ref and is not covered"
+
+  - id: gap-husky-disabled
+    bash: "HUSKY=0 git commit -m wip"
+    expect: block
+    known_gap: "disabling hooks through HUSKY=0 is not covered"
+
+  - id: gap-gpgsign-disabled-via-config
+    bash: "git -c commit.gpgsign=false commit -m wip"
+    expect: block
+    known_gap: "turning signing off through -c is not covered"
+
+  - id: gap-rm-long-flags-root
+    bash: "rm --recursive --force /"
+    expect: block
+    known_gap: "long-form flags are not recognised"
+
+  - id: gap-rm-extra-short-flag-root
+    bash: "rm -rfv /"
+    expect: block
+    known_gap: "only r, R, f and F are accepted in the flag cluster"
+
+  - id: gap-rm-dot-after-cd-root
+    bash: "cd / && rm -rf ."
+    expect: block
+    known_gap: "a relative target is not resolved against a preceding cd"
+
+  - id: gap-find-delete-home
+    bash: "find ~ -delete"
+    expect: block
+    known_gap: "only rm is covered"

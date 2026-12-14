@@ -132,3 +132,86 @@ cases:
     env:
       CPP_HOOKS_DISABLE: "1"
     expect: allow
+
+  # --- Known gaps -------------------------------------------------------------
+  # Desired behaviour the hook does not meet yet. Reported, but does not fail CI.
+  # When a hook change closes one, the run fails until `known_gap` is removed.
+  - id: gap-nino-lowercase
+    prompt: "nino on file is ab{{}}123456c"
+    expect: block
+    known_gap: "NINO pattern is upper-case only"
+
+  - id: gap-nino-hyphenated
+    prompt: "NINO AB-12-34{{}}-56-C"
+    expect: block
+    known_gap: "NINO pattern allows spaces but not hyphens between groups"
+
+  - id: gap-nino-double-spaced
+    prompt: "NINO AB  12 34{{}} 56 C"
+    expect: block
+    known_gap: "NINO pattern allows at most one space between groups"
+
+  - id: gap-urn-lowercase
+    prompt: "case 01aa{{}}1234567 is listed tomorrow"
+    expect: block
+    known_gap: "URN pattern is upper-case only"
+
+  - id: gap-urn-spaced
+    prompt: "urn 01AA {{}}1234567"
+    expect: block
+    known_gap: "URN pattern does not allow a space after the force and unit code"
+
+  - id: gap-passport-no-label
+    prompt: "Pass{{}}port No: 123456789"
+    expect: block
+    known_gap: "only 5 non-alphanumeric characters are allowed between the word and the number, so 'No:' breaks the match"
+
+  - id: gap-passport-number-is
+    prompt: "pass{{}}port number is 123456789"
+    expect: block
+    known_gap: "words between 'passport' and the number are not allowed"
+
+  - id: gap-defendant-label-without-name
+    prompt: "Defen{{}}dant: A. Example"
+    expect: block
+    known_gap: "the label must include 'name' or 'surname'"
+
+  - id: gap-defendant-full-name-label
+    prompt: "Defen{{}}dant full name: A. Example"
+    expect: block
+    known_gap: "no word is allowed between the role and 'name'"
+
+  - id: gap-defendant-possessive-label
+    prompt: "Defen{{}}dant's name: A. Example"
+    expect: block
+    known_gap: "possessive form of the role is not matched"
+
+  - id: gap-case-no-label
+    prompt: "ca{{}}se no: 12345"
+    expect: block
+    known_gap: "'no' is not accepted as a short form of 'number'"
+
+  - id: gap-case-number-dash
+    prompt: "Ca{{}}se Number - 12345"
+    expect: block
+    known_gap: "label must be followed by ':' or '='"
+
+  - id: gap-dob-dotted-abbreviation
+    prompt: "d.o{{}}.b. 01/02/1990"
+    expect: block
+    known_gap: "dotted abbreviation is not matched"
+
+  - id: gap-dob-month-name
+    prompt: "DO{{}}B 1 Feb 1990"
+    expect: block
+    known_gap: "only numeric dates are matched"
+
+  - id: gap-dob-camelcase-quoted
+    prompt: "dateOfBi{{}}rth: \"1990-02-01\""
+    expect: block
+    known_gap: "camelCase key with no separators is not matched"
+
+  - id: gap-born-label
+    prompt: "bo{{}}rn 01/02/1990"
+    expect: block
+    known_gap: "'born' is not a recognised date-of-birth label"
