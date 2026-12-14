@@ -259,6 +259,26 @@ cases:
     expect: block
     label: rm -rf
 
+  - id: rm-rf-repo-checkout-tilde
+    bash: rm -rf ~/cpp/cpp-context-hearing
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-absolute
+    bash: rm -rf /Users/someone/cpp/claude/
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-contents
+    bash: rm -rf $HOME/cpp/claude/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-quoted
+    bash: (rm -rf "/home/someone/cpp/cpp-ui-hearing")
+    expect: block
+    label: rm -rf
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: commit-amend
     bash: git commit --amend -m "fix typo"
@@ -344,6 +364,14 @@ cases:
 
   - id: git-dash-c-push-without-force
     bash: git -C /work/cpp-context-hearing push origin main
+    expect: allow
+
+  - id: rm-rf-build-dir-in-repo
+    bash: rm -rf ~/cpp/cpp-context-hearing/target
+    expect: allow
+
+  - id: rm-rf-node-modules-in-repo
+    bash: rm -rf /Users/someone/cpp/cpp-ui-hearing/node_modules
     expect: allow
 
   # --- Known gaps -------------------------------------------------------------
@@ -458,3 +486,13 @@ cases:
     bash: "find ~ -delete"
     expect: block
     known_gap: "only rm is covered"
+
+  - id: gap-rm-rf-repo-checkout-relative
+    bash: "rm -rf cpp-context-hearing"
+    expect: block
+    known_gap: "a relative target is not resolved against the working directory, so a checkout named without its path is not recognised"
+
+  - id: gap-rm-rf-repo-checkout-outside-cpp
+    bash: "rm -rf /Users/someone/code/cpp-context-hearing"
+    expect: block
+    known_gap: "only checkouts directly under a cpp/ folder in the home directory are recognised"

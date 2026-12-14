@@ -57,8 +57,9 @@ grep -E -iq 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b'          
 grep -E -iq '\b(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump)\b[^|;&]*\b(prod|live)\b|(jdbc:(postgresql|mysql)|postgres(ql)?)://[^[:space:]]*\b(prod|live)\b' <<<"$cmd" && block "DB connection to prod/live" "Do not connect Claude to production databases."
 
 # rm -rf on workspace roots: /, ~, $HOME, /Users/<name>, /home/<name>, and their
-# cpp/ folder - as a whole target or as its whole contents (~/*), so absolute
-# paths below them are allowed.
-grep -E -q '(^|[;&|(`[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp)?(/\*?)?)["'"'"']?($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
+# cpp/ folder, and any repo checkout directly under cpp/ (~/cpp/<repo>) - as a
+# whole target or as its whole contents (~/*). Paths deeper than that, such as
+# ~/cpp/<repo>/target, are allowed.
+grep -E -q '(^|[;&|(`[:space:]])rm[[:space:]]+(-[rRfF]+[[:space:]]+)+([^;&|[:space:]]+[[:space:]]+)*["'"'"']?(/|/\*|(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]]+|/home/[^/[:space:]]+)(/cpp(/[^/[:space:];&|)"'"'"'*]+)?)?(/\*?)?)["'"'"']?($|[][:space:];&|)<>`"'"'"'])' <<<"$cmd" && block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home or workspace directory."
 
 exit 0
