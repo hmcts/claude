@@ -31,7 +31,8 @@ EOF
 # shell. The text is only tidied first, and only in ways that fail closed:
 #
 #  1. Quotes are removed and the quoted text is KEPT as part of the command
-#     ("main" -> main, "$(git push -f ...)" -> git push -f ...).
+#     ("main" -> main). Quoted text holding $( ) or backticks is read as
+#     commands as well, and so is every quoted script when a shell is named.
 #  2. Text that is plainly a message is replaced by the placeholder _Q_:
 #       - the quoted argument of -m / --message / --body / --title / --notes /
 #         --description / --subject / --grep, and of echo / printf;
@@ -70,6 +71,10 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
       else put("_Q_")
       return
     }
+    # Kept text that holds commands of its own is also read as commands:
+    # every quoted script when a shell is named, and any $( ) or backticks.
+    if (sink && body ~ /[;|&()`\n]/) { printf "\n"; norm(body); printf "\n"; reset(); put(" "); return }
+    if (kind == "d" && body ~ /\$\(|`/) extra[++nextra] = body
     gsub(/[;|&()`<>\n]/, " ", body)
     put(body)
   }
@@ -92,6 +97,13 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
         while (j <= n) {
           d = substr(s, j, 1)
           if (d == "\\" && (c == "\"" || prev == "$")) { j += 2; continue }
+          # "$(cat <<EOF ... EOF)": the body may itself contain a double quote.
+          if (d == "$" && c == "\"" && match(substr(s, j, 80), /^\$\(cat[ \t]*<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?[ \t]*\n/)) {
+            word = substr(s, j, RLENGTH); k = j + RLENGTH - 1
+            gsub(/^\$\(cat[ \t]*<<-?[ \t]*["\047]?|["\047]?[ \t]*\n$/, "", word)
+            e = index(substr(s, k), "\n" word "\n")
+            if (e > 0) { j = k + e + length(word); continue }
+          }
           if (d == c) { found = 1; break }
           j++
         }
@@ -137,7 +149,11 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
     }
   }
   { all = all $0 "\n" }
-  END { norm(all); printf "\n"; exit (confused ? 3 : 0) }
+  END {
+    norm(all); printf "\n"
+    for (x = 1; x <= nextra; x++) { norm(extra[x]); printf "\n" }
+    exit (confused ? 3 : 0)
+  }
 ' | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
            -e 's/[<>]+&?[[:space:]]*[^[:space:];|&()`]*/ /g' \
   | tr ';|&()`' '\n\n\n\n\n\n')" || confused=1
@@ -194,33 +210,37 @@ grep -E -q 'kubectl[[:space:]].*--context[= ][^[:space:]]*\b(prod|production|liv
 grep -E -q 'kubectl[[:space:]]+config[[:space:]]+(use-context|set-context)[[:space:]]+[^[:space:]]*\b(prod|production|live)\b' <<<"$lcmd" && block "kubectl against prod context" "Claude must not switch kubectl to prod/live clusters."
 grep -E -q 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b' <<<"$lcmd" && block "az aks targeting prod" "Production AKS operations require human-driven workflows, not Claude."
 
-# Prod DB connections (heuristic: the host contains prod/live). The client
-# must be the command being run, and prod/live must be in the host: a -h /
-# --host value, a connection URL, a host= setting, or PGHOST / MYSQL_HOST.
-# A path, search term or message that merely mentions them is not a match.
-DBC="${PRE}([^[:space:]]*/)?(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump)[[:space:]]"
+# Prod DB connections (heuristic: the host contains prod/live). A DB client
+# must be run somewhere in the command (also inside a loop, or behind sudo -u,
+# timeout, kubectl exec --), and prod/live must be in the host: a -h / --host
+# value, a connection URL, a host= setting, or PGHOST / MYSQL_HOST. A
+# postgres / mysql URL to a prod host is blocked in any command.
+DBC="(^|[[:space:]])([^[:space:]]*/)?(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump|mysqlsh|mycli|mariadb)[[:space:]]"
 db_block() { block "DB connection to prod/live" "Do not connect Claude to production databases."; }
 hasl "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)[^[:space:]]*\\b(prod|live)\\b" && db_block
 hasl "${DBC}.*(://|host=)[^[:space:]]*\\b(prod|live)\\b"                                       && db_block
 hasl "(^|[[:space:]])(pghost|mysql_host)=[^[:space:]]*\\b(prod|live)\\b"                        && db_block
-hasl "(jdbc:(postgresql|mysql)|postgres(ql)?)://[^[:space:]]*\\b(prod|live)\\b"                 && db_block
+hasl "(jdbc:(postgresql|mysql|mariadb)|postgres(ql)?|mysql|mariadb)://[^[:space:]]*\\b(prod|live)\\b"                 && db_block
 # A quoted connection string ("host=... user=...") is not in the view, so look in the raw command.
 if hasl "$DBC" && grep -E -q -- "host=[^[:space:]\"']*\\b(prod|live)\\b" <<<"$lcmd"; then db_block; fi
 
 # Recursive rm on a protected directory, as a whole target or as its whole
 # contents (<dir>/ , <dir>/* , <dir>/.):
-#  - / and the system directories, and anything directly inside one (/usr/local)
+#  - / and any top-level directory (/tmp, /srv, /Volumes)
+#  - anything directly inside a system directory (/usr/local, /Volumes/Data)
 #  - a home directory (~, $HOME, /Users/<name>, /home/<name>) and anything
 #    directly inside it (~/Documents, ~/cpp)
 #  - a repo checkout directly under cpp/ (~/cpp/<repo>)
+# The last segment may be a glob (~/cpp/cpp-*, ~/.*, ~/cpp/*/).
 # Deeper paths, such as ~/cpp/<repo>/target or /tmp/build, are allowed.
 # rm may be written with a path or a leading backslash (/bin/rm, \rm).
 RM='(^|[[:space:]])\\?([^[:space:]]*/)?rm[[:space:]]'
 REC='[[:space:]](-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)($|[[:space:]])'
 CHILD='[^/[:space:]*]+'
 HOMEDIR='(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]*]+|/home/[^/[:space:]*]+)'
-SYSDIR="/(etc|usr|var|bin|sbin|lib|lib64|opt|System|Library|Applications|private|root|boot|dev|proc|sys|Users|home)(/${CHILD})?"
-TARGET="[[:space:]](/|/\\*|/\\.|(${SYSDIR}|${HOMEDIR}(/${CHILD})?|${HOMEDIR}/cpp/${CHILD})(/|/\\*|/\\.)?)$T"
+LAST='[^/[:space:]]+'   # a final path segment, which may be a glob (cpp-*, .*, D*)
+SYSDIR="/(etc|usr|var|bin|sbin|lib|lib64|opt|System|Library|Applications|Volumes|private|root|boot|dev|proc|sys|run|srv|mnt|media|data|Users|home)(/${LAST})?"
+TARGET="[[:space:]](/|/\\*|/\\.|(/${LAST}|${SYSDIR}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST})(/|/\\*|/\\.)?)$T"
 if grep -E -- "$RM" <<<"$view" | grep -E -- "$REC" | grep -E -- "$TARGET" >/dev/null; then
   block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home, system or workspace directory."
 fi

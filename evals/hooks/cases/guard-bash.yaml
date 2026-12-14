@@ -921,3 +921,133 @@ cases:
     bash: "sed -n \"/ --no-verify /p\" notes.txt"
     expect: allow
     known_gap: "quoted text is kept as part of the command unless it is a message or a grep search term"
+
+  # --- Fourth code review ---
+  - id: force-push-in-grep-argument-substitution
+    bash: "grep \"$(git push --force origin main)\" notes.txt"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-in-grep-backticks
+    bash: "grep -c \"`rm -rf ~`\" notes.txt"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-substitution-keeps-outer-command
+    bash: "git push \"$(echo origin)\" --force main"
+    expect: block
+    label: force-push
+
+  - id: psql-prod-in-for-loop
+    bash: "for db in a b; do psql -h prod-db.internal -d $db; done"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-in-if
+    bash: "if psql -h prod-db.internal -c \"select 1\"; then echo up; fi"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-sudo-user
+    bash: "sudo -u postgres psql -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-timeout
+    bash: "timeout 5 psql -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-kubectl-exec
+    bash: "kubectl exec -it pod -- psql -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: mysql-url-prod-export
+    bash: "export DATABASE_URL=mysql://app@prod-db.internal/cases"
+    expect: block
+    label: DB connection
+
+  - id: mysqlsh-prod-url
+    bash: "mysqlsh mysql://root@prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: mycli-prod-host
+    bash: "mycli -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: rm-rf-all-cpp-checkouts-glob
+    bash: "rm -rf ~/cpp/cpp-*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-context-checkouts-glob
+    bash: "rm -rf ~/cpp/cpp-context-*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-cpp-star-slash
+    bash: "rm -rf ~/cpp/*/"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-letter-glob
+    bash: "rm -rf ~/D*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-dotfiles-glob
+    bash: "rm -rf ~/.*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-volumes-child
+    bash: "rm -rf /Volumes/Data"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-mnt-child
+    bash: "rm -rf /mnt/data"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-srv
+    bash: "rm -rf /srv"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-tmp-itself
+    bash: "rm -rf /tmp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-in-docker-sh-c
+    bash: "docker run --rm img sh -c \"rm -rf node_modules; rm -rf /\""
+    expect: block
+    label: rm -rf
+
+  - id: docker-sh-c-separate-commands
+    bash: "docker run --rm img sh -c \"rm -rf node_modules; ls /\""
+    expect: allow
+
+  - id: bash-c-push-then-tail-main
+    bash: "bash -c \"git push origin feat; tail -f main\""
+    expect: allow
+
+  - id: heredoc-commit-message-with-double-quote
+    bash: "git commit -m \"$(cat <<'EOF'\nFix \"quoted\" thing, never use --no-verify\nEOF\n)\""
+    expect: allow
+
+  - id: rm-rf-tmp-build-dir
+    bash: "rm -rf /tmp/build-output"
+    expect: allow
+
+  - id: rm-rf-deep-glob
+    bash: "rm -rf ~/cpp/cpp-context-hearing/target/*.jar"
+    expect: allow
+
+  - id: psql-docs-file-mentioning-prod
+    bash: "cat docs/psql-prod-notes.md"
+    expect: allow

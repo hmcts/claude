@@ -90,10 +90,14 @@ fi
 #  - a value that is a version (v1.2.3, 1.2.3).
 V='[A-Za-z0-9/._-]*'
 NOT_A_CASE='(edge|use|test|corner|switch|base|worst|best|lower|upper|camel|snake|kebab)'
-court_ref='(\b'"$NOT_A_CASE"'[[:space:]-]+)?\b(case|court)[[:space:]_.-]*(ref(erence)?|number)["'"'"']?[[:space:]]*[:=]'"$LEAD"'([A-Za-z]{1,3}[[:space:]]+)?'"$V[0-9]$V[0-9]$V[0-9]$V"
-refs="$(grep -E -i -o -- "$court_ref" <<<"$text" || true)"
+REFWORD='(ref(erence)?|number)["'"'"']?[[:space:]]*[:=]'"$LEAD"'([A-Za-z]{1,3}[[:space:]]+)?'"$V[0-9]$V[0-9]$V[0-9]$V"
+# The label may start a word or follow a _ . - (my_case_number) ...
+court_ref='(^|[^A-Za-z0-9])('"$NOT_A_CASE"'[[:space:]_-]+)?(case|court)[[:space:]_.-]*'"$REFWORD"
+# ... or be the tail of a camelCase name (prosecutionCaseReference).
+camel_ref='[A-Za-z]*[a-z](Case|Court)(Ref(erence)?|Number)["'"'"']?[[:space:]]*[:=]'"$LEAD"'([A-Za-z]{1,3}[[:space:]]+)?'"$V[0-9]$V[0-9]$V[0-9]$V"
+refs="$( { grep -E -i -o -- "$court_ref" <<<"$text" || true; grep -E -o -- "$camel_ref" <<<"$text" || true; } )"
 if [[ -n "$refs" ]] \
-   && grep -E -i -v -- "^$NOT_A_CASE[[:space:]-]|[:=]$LEAD(v[0-9]+(\\.[0-9]+)+|[0-9]+\\.[0-9]+\\.[0-9]+)\$" <<<"$refs" >/dev/null; then
+   && grep -E -i -v -- "^[^A-Za-z0-9]?$NOT_A_CASE([[:space:]_-]|case)|[:=]$LEAD(v[0-9]+(\\.[0-9]+)+|[0-9]+\\.[0-9]+\\.[0-9]+)\$" <<<"$refs" >/dev/null; then
   blocked "Court reference label"
 fi
 

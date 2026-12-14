@@ -367,3 +367,49 @@ cases:
       content: "{\"defendant name\": \"John Sm{{}}ith\"}"
     expect: block
     label: Defendant block
+
+  # --- Fourth code review ---
+  - id: camel-prefixed-case-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "prosecutionCaseReference: \"TFL12{{}}34567\""
+    expect: block
+    label: Court reference
+
+  - id: snake-prefixed-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "my_case_number = 2024{{}}0123"
+    expect: block
+    label: Court reference
+
+  - id: camel-test-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "testCaseNumber = 1234"
+    expect: allow
+
+  - id: snake-test-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "test_case_number = 1234"
+    expect: allow
+
+  - id: staircase-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "staircase number: 1234"
+    expect: allow
+
+  - id: use-case-ref-camel
+    write:
+      file_path: /repo/docs/notes.md
+      content: "useCaseRef: 1001"
+    expect: allow
+
+  - id: gap-case-reference-value-on-next-line
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case Reference:\n2024{{}}0123"
+    expect: block
+    known_gap: "the value must be on the same line as the label"
