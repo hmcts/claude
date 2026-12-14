@@ -279,6 +279,106 @@ cases:
     expect: block
     label: rm -rf
 
+  - id: rm-rf-root-via-bin-rm
+    bash: "/bin/rm -rf /"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-via-bin-rm
+    bash: "/bin/rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-backslash-rm
+    bash: "\\rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-system-dir
+    bash: "rm -rf /etc"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-system-dir-child
+    bash: "rm -rf /usr/local"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-child
+    bash: "rm -rf /Users/someone/Documents"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-dot
+    bash: "rm -rf /."
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-with-sudo
+    bash: "sudo rm -rf /"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-plus-refspec-after-chmod
+    bash: "chmod +x run.sh && git push origin +develop"
+    expect: block
+    label: force-push
+
+  - id: commit-n-after-message
+    bash: "git commit -m 'wip' -n"
+    expect: block
+    label: git commit -n
+
+  - id: commit-an-cluster
+    bash: "git commit -an -m wip"
+    expect: block
+    label: git commit -n
+
+  - id: psql-prod-host-long-flag
+    bash: "psql --host=cpp-prod-db.postgres.database.azure.com hearing"
+    expect: block
+    label: DB connection to prod/live
+
+  - id: psql-prod-quoted-conninfo
+    bash: "psql \"host=cpp-prod-db.postgres.database.azure.com user=app\""
+    expect: block
+    label: DB connection to prod/live
+
+  - id: psql-prod-with-env-prefix
+    bash: "PGPASSFILE=/tmp/p psql -h cpp-live-db.postgres.database.azure.com hearing"
+    expect: block
+    label: DB connection to prod/live
+
+  - id: hooks-path-via-dash-c
+    bash: "git -c core.hooksPath=/dev/null commit -m wip"
+    expect: block
+    label: core.hooksPath
+
+  - id: pghost-prod-env
+    bash: "PGHOST=cpp-prod-db.postgres.database.azure.com psql hearing"
+    expect: block
+    label: DB connection to prod/live
+
+  - id: force-push-combined-flags-fu
+    bash: "git push -fu origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-combined-flags-uf
+    bash: "git push -uf origin main"
+    expect: block
+    label: force-push
+
+  - id: rm-long-flags-root
+    bash: "rm --recursive --force /"
+    expect: block
+    label: rm -rf
+
+  - id: rm-extra-short-flag-root
+    bash: "rm -rfv /"
+    expect: block
+    label: rm -rf
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: commit-amend
     bash: git commit --amend -m "fix typo"
@@ -374,6 +474,78 @@ cases:
     bash: rm -rf /Users/someone/cpp/cpp-ui-hearing/node_modules
     expect: allow
 
+  - id: plus-word-in-other-command
+    bash: "chmod +x run.sh && git push origin develop"
+    expect: allow
+
+  - id: date-format-after-push-main
+    bash: "git push -u origin main && date +%s"
+    expect: allow
+
+  - id: plus-word-in-commit-message
+    bash: "git commit -m 'merge main +fixes' && git push origin feature/x"
+    expect: allow
+
+  - id: rm-f-then-push-main
+    bash: "rm -f build.log && git push origin main"
+    expect: allow
+
+  - id: ls-mysql-terraform-prod-path
+    bash: "ls cpp-terraform-azurerm-mysql/environments/prod"
+    expect: allow
+
+  - id: grep-mysql-in-prod-values
+    bash: "grep -rn mysql cpp-helm-chart/values-prod.yaml"
+    expect: allow
+
+  - id: commit-message-mentions-psql-prod
+    bash: "git commit -m 'document psql timeouts seen in prod'"
+    expect: allow
+
+  - id: psql-local-query-mentions-live
+    bash: "psql -h localhost -c \"select 1 where s = 'live'\""
+    expect: allow
+
+  - id: commit-untracked-files-no
+    bash: "git commit -uno -m msg"
+    expect: allow
+
+  - id: commit-message-with-dash-n-word
+    bash: "git commit -m 'fix -Xlint warning'"
+    expect: allow
+
+  - id: git-log-grep-commit-n
+    bash: "git log --grep commit -n 5"
+    expect: allow
+
+  - id: grep-for-hooks-path
+    bash: "grep -rn core.hooksPath docs"
+    expect: allow
+
+  - id: read-hooks-path-get-flag
+    bash: "git config --get core.hooksPath"
+    expect: allow
+
+  - id: commit-message-mentions-no-verify
+    bash: "git commit -m 'never use --no-verify'"
+    expect: allow
+
+  - id: rm-rf-tmp-build-output
+    bash: "rm -rf /tmp/build-output"
+    expect: allow
+
+  - id: rm-rf-two-deep-under-home
+    bash: "rm -rf ~/Downloads/old-export"
+    expect: allow
+
+  - id: rm-non-recursive-file-in-home
+    bash: "rm -f ~/notes.txt"
+    expect: allow
+
+  - id: commit-message-mentions-rm-rf-root
+    bash: "git commit -m 'guard against rm -rf / in scripts'"
+    expect: allow
+
   # --- Known gaps -------------------------------------------------------------
   # Desired behaviour the hook does not meet yet. Reported, but does not fail CI.
   # When a hook change closes one, the run fails until `known_gap` is removed.
@@ -422,25 +594,10 @@ cases:
     expect: block
     known_gap: "only 'az aks' is covered, not switching to a prod subscription"
 
-  - id: gap-pghost-prod-env
-    bash: "PGHOST=cpp-prod-db.postgres.database.azure.com psql hearing"
-    expect: block
-    known_gap: "host set through PGHOST before the client name is not inspected"
-
   - id: gap-psql-prod-host-no-separator
     bash: "psql -h cppprod01.postgres.database.azure.com hearing"
     expect: block
     known_gap: "'prod' must be a separate word"
-
-  - id: gap-force-push-combined-flags-fu
-    bash: "git push -fu origin main"
-    expect: block
-    known_gap: "-f inside a combined short-flag cluster is not recognised"
-
-  - id: gap-force-push-combined-flags-uf
-    bash: "git push -uf origin main"
-    expect: block
-    known_gap: "-f inside a combined short-flag cluster is not recognised"
 
   - id: gap-delete-protected-branch-colon
     bash: "git push origin :main"
@@ -467,16 +624,6 @@ cases:
     expect: block
     known_gap: "turning signing off through -c is not covered"
 
-  - id: gap-rm-long-flags-root
-    bash: "rm --recursive --force /"
-    expect: block
-    known_gap: "long-form flags are not recognised"
-
-  - id: gap-rm-extra-short-flag-root
-    bash: "rm -rfv /"
-    expect: block
-    known_gap: "only r, R, f and F are accepted in the flag cluster"
-
   - id: gap-rm-dot-after-cd-root
     bash: "cd / && rm -rf ."
     expect: block
@@ -496,3 +643,8 @@ cases:
     bash: "rm -rf /Users/someone/code/cpp-context-hearing"
     expect: block
     known_gap: "only checkouts directly under a cpp/ folder in the home directory are recognised"
+
+  - id: gap-rm-rf-in-multiline-quoted-string
+    bash: "sh -c 'cd /tmp\nrm -rf /'"
+    expect: block
+    known_gap: "quoted strings that span lines are not parsed, and a command passed to sh -c is not inspected"

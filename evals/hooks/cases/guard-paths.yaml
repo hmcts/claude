@@ -91,6 +91,11 @@ cases:
     expect: block
     label: Azure CLI credentials
 
+  - id: read-kube-config-linux-home
+    read: /home/someone/.kube/config
+    expect: block
+    label: kubeconfig
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: read-env-example
     read: /repo/.env.example
@@ -132,6 +137,14 @@ cases:
     read: /repo/.env
     env:
       CPP_HOOKS_DISABLE: "1"
+    expect: allow
+
+  - id: read-repo-azure-pipelines-dir
+    read: /Users/someone/cpp/repo/.azure/pipelines/ci.yml
+    expect: allow
+
+  - id: read-repo-kube-manifests-dir
+    read: /Users/someone/cpp/repo/.kube/manifests/deployment.yaml
     expect: allow
 
   # --- Known gaps -------------------------------------------------------------

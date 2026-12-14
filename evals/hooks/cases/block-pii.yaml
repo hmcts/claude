@@ -102,6 +102,37 @@ cases:
     expect: block
     label: Defendant block
 
+  - id: court-reference-snake-case-key
+    write:
+      file_path: /repo/fixtures/case.yaml
+      content: "ca{{}}se_number: 12345"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-dotted-key
+    write:
+      file_path: /repo/fixtures/case.properties
+      content: "ca{{}}se.reference: T20257001"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-no-separator
+    prompt: "ca{{}}seref: 12345"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-underscore-equals
+    prompt: "cou{{}}rt_ref=AB123456"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-quoted-value
+    write:
+      file_path: /repo/fixtures/case.json
+      content: "\"ca{{}}seNumber\": \"12345\""
+    expect: block
+    label: Court reference label
+
   # --- Should allow (false-positive guards) -----------------------------------
   - id: prose-mentioning-defendant
     prompt: "When the defendant attends the hearing the clerk updates the status."
@@ -131,6 +162,42 @@ cases:
     prompt: "the suspect NINO is AB{{}}123456C"
     env:
       CPP_HOOKS_DISABLE: "1"
+    expect: allow
+
+  - id: witness-name-form-template
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "Witness name: required field"
+    expect: allow
+
+  - id: court-number-courtroom
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "Court number: 3"
+    expect: allow
+
+  - id: case-reference-table-row
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "| Case reference: | free text |"
+    expect: allow
+
+  - id: case-number-sql-placeholder
+    write:
+      file_path: /repo/src/Query.java
+      content: "ca{{}}se_number = ?"
+    expect: allow
+
+  - id: case-number-identifier-assignment
+    write:
+      file_path: /repo/src/Case.java
+      content: "this.caseNumber = caseNumber;"
+    expect: allow
+
+  - id: defendant-name-template-placeholder
+    write:
+      file_path: /repo/templates/letter.html
+      content: "Defendant name: {{ defendantName }}"
     expect: allow
 
   # --- Known gaps -------------------------------------------------------------
@@ -215,3 +282,13 @@ cases:
     prompt: "bo{{}}rn 01/02/1990"
     expect: block
     known_gap: "'born' is not a recognised date-of-birth label"
+
+  - id: gap-defendant-name-lowercase-value
+    prompt: "defen{{}}dant name: john example"
+    expect: block
+    known_gap: "the value must start with a capital letter, so an all-lower-case name is treated as prose"
+
+  - id: gap-court-reference-short-value
+    prompt: "ca{{}}se number: 12"
+    expect: block
+    known_gap: "the value must contain at least three digits"

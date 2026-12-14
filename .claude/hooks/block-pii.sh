@@ -39,26 +39,9 @@ patterns=(
   "NINO::\\b[A-CEGHJ-PR-TW-Z]{2} ?[0-9]{2} ?[0-9]{2} ?[0-9]{2} ?[A-D]\\b"
 )
 
-# Labels are matched case-insensitively (forms say "Defendant Name:"). In the
-# defendant and court-reference labels the words must be separated by whitespace
-# (space or tab) or a hyphen, so camelCase / snake_case identifiers in code (defendantName =,
-# case_number = ?) are not matched. DOB needs no such rule: it also needs a date.
-patterns_nocase=(
-  "DOB w/ label::\\b(DOB|date.of.birth)\\b[^A-Za-z0-9]{0,5}([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})"
-  "UK passport hint::\\bpassport\\b[^A-Za-z0-9]{0,5}[0-9]{9}\\b"
-  "Defendant block::\\b(defendant|witness|victim)[[:space:]-]+(name|surname)[[:space:]]*[:=]"
-  "Court reference label::\\b(case|court)[[:space:]-]+(ref(erence)?|number)[[:space:]]*[:=]"
-)
-
-scan() {
-  local flags="$1"; shift
-  local p label regex
-  for p in "$@"; do
-    label="${p%%::*}"
-    regex="${p#*::}"
-    if grep -E $flags -q -- "$regex" <<<"$text"; then
-      cat >&2 <<EOF
-[block-pii] Blocked $where: matched pattern "$label".
+blocked() {
+  cat >&2 <<EOF
+[block-pii] Blocked $where: matched pattern "$1".
 
 CPP rule: no real case data, PII, or court references in Claude prompts/files.
 Use synthetic / anonymised data. See:
@@ -66,12 +49,43 @@ Use synthetic / anonymised data. See:
 
 Set CPP_HOOKS_DISABLE=1 to override for one session if you are certain this is synthetic.
 EOF
-      exit 2
-    fi
-  done
+  exit 2
 }
 
-scan "" "${patterns[@]}"
-scan -i "${patterns_nocase[@]}"
+for p in "${patterns[@]}"; do
+  if grep -E -q -- "${p#*::}" <<<"$text"; then blocked "${p%%::*}"; fi
+done
+
+# Matched case-insensitively. Both need a date or number as well as the label.
+patterns_nocase=(
+  "DOB w/ label::\\b(DOB|date.of.birth)\\b[^A-Za-z0-9]{0,5}([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{2,4}|[0-9]{4}-[0-9]{2}-[0-9]{2})"
+  "UK passport hint::\\bpassport\\b[^A-Za-z0-9]{0,5}[0-9]{9}\\b"
+)
+for p in "${patterns_nocase[@]}"; do
+  if grep -E -i -q -- "${p#*::}" <<<"$text"; then blocked "${p%%::*}"; fi
+done
+
+# Labelled values. A label on its own is not data: a form template or a
+# requirements table ("Witness name: required field", "Case reference: | free
+# text |") must stay writable, so each rule also needs a value-shaped token.
+
+# Defendant / witness / victim name: the label (any case, words separated by
+# whitespace or a hyphen, so camelCase / snake_case identifiers in code are
+# not matched) followed by a value that starts with a capital letter.
+name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)[[:space:]]*[:=].*'
+names="$(grep -E -i -o -- "$name_label" <<<"$text" || true)"
+if [[ -n "$names" ]] && grep -E -- "^[^:=]*[:=][[:space:]]*[\"']?[A-Z]" <<<"$names" >/dev/null; then
+  blocked "Defendant block"
+fi
+
+# Court / case reference: the label in any spelling (case number, case_number,
+# case.ref, caseRef, Court-Reference) followed by a value containing at least
+# three digits. `case_number = ?`, `caseNumber = caseNumber` and
+# "Court number: 3" carry no reference and are not matched.
+V='[A-Za-z0-9/._-]*'
+court_ref='\b(case|court)[[:space:]_.-]*(ref(erence)?|number)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"']?'"$V[0-9]$V[0-9]$V[0-9]"
+if grep -E -i -q -- "$court_ref" <<<"$text"; then
+  blocked "Court reference label"
+fi
 
 exit 0

@@ -55,44 +55,50 @@ patterns=(
   "DB connection w/ creds::(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/[:space:]:]+:[^@[:space:]]+@"
 )
 
-# Matched case-insensitively, so PASSWORD / DB_PASSWORD env vars are caught.
-# Complete placeholders - ${NAME} and {{ ... }} - are removed from the text
-# before these patterns run (see below), so a value that is only a placeholder
-# is allowed, while a secret that merely starts with $ or { is still blocked.
-# The unquoted form must be the whole line, so code such as
-# `this.password = password;` is not mistaken for config; a trailing
-# `# comment` is allowed after the value.
-patterns_nocase=(
-  "Generic password assignment::(password|passwd|pwd)['\"]?[[:space:]]*[:=][[:space:]]*['\"][^'\"]{8,}['\"]"
-  "Unquoted password in config::^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|pwd)[[:space:]]*[:=][[:space:]]*[^'\"[:space:]][^[:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*\$"
-)
-
-scan() {
-  local flags="$1"; shift
-  local p label regex
-  for p in "$@"; do
-    label="${p%%::*}"
-    regex="${p#*::}"
-    if grep -E $flags -q -- "$regex" <<<"$text"; then
-      cat >&2 <<EOF
-[block-secrets] Blocked $where: matched pattern "$label".
+blocked() {
+  cat >&2 <<EOF
+[block-secrets] Blocked $where: matched pattern "$1".
 
 CPP rule: never paste secrets into Claude. See:
   https://tools.hmcts.net/confluence/pages/viewpage.action?pageId=1969095323
 
 If this is a false positive, redact the value or set CPP_HOOKS_DISABLE=1 for this session.
 EOF
-      exit 2
-    fi
-  done
+  exit 2
 }
 
-scan "" "${patterns[@]}"
+for p in "${patterns[@]}"; do
+  if grep -E -q -- "${p#*::}" <<<"$text"; then blocked "${p%%::*}"; fi
+done
 
-# Drop complete placeholders, then look for password assignments in what is
-# left. ${NAME} takes a plain name only: ${NAME:default} keeps its default
-# value in view, because that default can itself be a secret.
-text="$(sed -E 's/\$\{[A-Za-z_][A-Za-z0-9_.-]*\}//g; s/\{\{[^{}]*\}\}//g' <<<"$text")"
-scan -i "${patterns_nocase[@]}"
+# Password assignments, matched case-insensitively so PASSWORD / DB_PASSWORD
+# are caught. Each candidate is then checked against the exemptions below.
+
+# 1. Quoted value of 8+ characters: password = "..." / "password": "..."
+#    Exempt only when the whole value is one placeholder: "${NAME}" or
+#    "{{ ... }}". A secret that starts with $ or {, sits beside a placeholder
+#    ("${USER}s3cret"), or is a ${NAME:default} default is still blocked.
+Q="['\"]"; NQ="[^'\"]"   # a quote character / anything but a quote
+quoted='(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
+whole_placeholder='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\{\{[^{}]*\}\})'"$Q"'$'
+cands="$(grep -E -i -o -- "$quoted" <<<"$text" || true)"
+if [[ -n "$cands" ]] && grep -E -v -- "$whole_placeholder" <<<"$cands" >/dev/null; then
+  blocked "Generic password assignment"
+fi
+
+# 2. Unquoted value in config: `password: value` / `export DB_PASSWORD=value`
+#    as the whole line (a trailing `# comment` is allowed). `pwd` is not a key
+#    here: PWD and OLDPWD are shell variables holding a directory. Values
+#    containing ; ( ) [ ] are code, not config, and are not matched.
+#    Exempt when the value is not a literal secret:
+#      - a plain identifier or attribute path with no digits (`password`,
+#        `self.password`, `props.dbPassword`) - an assignment in code;
+#      - an upper-case variable reference ($DB_PASSWORD) or a ${NAME} placeholder.
+unquoted='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd)[[:space:]]*[:=][[:space:]]*[^'"'\""'[:space:]][^][:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*$'
+not_literal='[:=][[:space:]]*([A-Za-z_.]+|\$[A-Z_][A-Z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_.-]*\})([[:space:]]+#.*)?[[:space:]]*$'
+cands="$(grep -E -i -- "$unquoted" <<<"$text" || true)"
+if [[ -n "$cands" ]] && grep -E -v -- "$not_literal" <<<"$cands" >/dev/null; then
+  blocked "Unquoted password in config"
+fi
 
 exit 0
