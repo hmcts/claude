@@ -1312,3 +1312,65 @@ cases:
     bash: "rm -rf \"/Users/me/My Documents/proj/target\""
     expect: allow
     known_gap: "a quoted path is split at a space, and the first part is matched as a directory inside home"
+
+  # --- Merge blocker: force-push joined by an unquoted substitution ---
+  - id: force-push-remote-from-substitution
+    bash: "git push --force $(git remote) main"
+    expect: block
+    label: force-push
+
+  - id: force-push-remote-from-backticks
+    bash: "git push --force `git remote` main"
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-from-substitution
+    bash: "git push --force origin $(echo main)"
+    expect: block
+    label: force-push
+
+  - id: force-push-flag-from-substitution
+    bash: "git push $(echo --force) origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-short-flag-remote-url-substitution
+    bash: "git push -f $(git remote get-url origin) main"
+    expect: block
+    label: force-push
+
+  - id: force-push-substitution-with-two-commands
+    bash: "git push --force $(cd x; git remote) main"
+    expect: block
+    label: force-push
+
+  - id: force-push-nested-substitution
+    bash: "git push --force $(echo $(git remote)) main"
+    expect: block
+    label: force-push
+
+  - id: commit-n-flag-from-substitution
+    bash: "git commit $(echo -n) -m x"
+    expect: block
+    label: git commit -n
+
+  - id: force-push-current-branch-from-substitution
+    bash: "git push --force origin $(git branch --show-current)"
+    expect: allow
+
+  - id: substitution-assignment-then-force-push-feature
+    bash: "x=$(git rev-parse main); git push -f origin feature/x"
+    expect: allow
+
+  - id: push-current-branch-then-log-main
+    bash: "git push origin $(git branch --show-current) && git log main"
+    expect: allow
+
+  - id: grep-force-push-text-in-substituted-files
+    bash: "grep -r \"git push --force origin main\" $(git ls-files)"
+    expect: allow
+
+  - id: gap-push-subcommand-from-substitution
+    bash: "git $(echo push) --force origin main"
+    expect: block
+    known_gap: "the subcommand itself must be written out; a substitution that produces 'push' or 'commit' is not resolved"

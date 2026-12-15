@@ -42,6 +42,8 @@ EOF
 #  3. Nothing at all is replaced when the command mentions a shell that could
 #     run that text (sh, bash, zsh ..., eval, xargs, source, ssh): piping an
 #     echo to sh, `bash -c`, `bash <<<` and `cat <<EOF | bash` are all checked.
+#     A flag and a branch joined by an unquoted substitution are still one
+#     command: `git push --force $(git remote) main` is checked as a whole.
 #  4. Comments and backslash-newline continuations are removed, redirections
 #     are dropped (a file after > or < is not an argument), and the command is
 #     split at ; & | ( ) and backticks. Each rule must match within one
@@ -55,7 +57,7 @@ sink=0
 grep -E -q -e "$SINK" -e "$DOT" <<<"$cmd" && sink=1
 
 confused=0
-view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
+pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
   function reset() { head = ""; tail = "" }
   function put(t,   u) {
     if (t == "") return
@@ -168,13 +170,31 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
     exit (confused ? 3 : 0)
   }
 ' | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
-           -e 's/[<>]+&?[[:space:]]*[^[:space:];|&()`]*/ /g' \
-  | tr ';|&()`' '\n\n\n\n\n\n')" || confused=1
+           -e 's/[<>]+&?[[:space:]]*[^[:space:];|&()`]*/ /g')" || confused=1
+view="$(tr ';|&()`' '\n\n\n\n\n\n' <<<"$pre")"
+
+# A second view for the git rules, where an unquoted $( ) or backtick
+# substitution stays inside the command that uses it, so the parts of
+# `git push --force $(git remote) main` are not separated. The substitution's
+# own text is kept (it may supply the flag or the branch) with its separators
+# turned into spaces.
+flat="$(awk '{
+    line = $0
+    while (match(line, /\$\([^()]*\)|`[^`]*`/)) {
+      inner = substr(line, RSTART, RLENGTH)
+      sub(/^(\$\(|`)/, "", inner); sub(/[)`]$/, "", inner)
+      gsub(/[;|&]/, " ", inner)
+      line = substr(line, 1, RSTART - 1) " " inner " " substr(line, RSTART + RLENGTH)
+    }
+    print line
+  }' <<<"$pre" | tr ';|&()`' '\n\n\n\n\n\n')"
 
 # Start of a command, allowing VAR=value prefixes and wrappers such as sudo.
 PRE='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|command|exec|time|nohup|env)[[:space:]]+)*'
 if [[ "$confused" == 0 ]]; then
-  view="$(grep -E -v -- "${PRE}(([^[:space:]]*/)?([efrz]?grep|rg)|([^[:space:]]*/)?git[[:space:]]+grep)[[:space:]]" <<<"$view" || true)"
+  NOT_SEARCH="${PRE}(([^[:space:]]*/)?([efrz]?grep|rg)|([^[:space:]]*/)?git[[:space:]]+grep)[[:space:]]"
+  view="$(grep -E -v -- "$NOT_SEARCH" <<<"$view" || true)"
+  flat="$(grep -E -v -- "$NOT_SEARCH" <<<"$flat" || true)"
 fi
 
 # Lower-cased copies for the prod/live rules, with non-prod / non-live names
@@ -203,7 +223,7 @@ has "(^|[[:space:]])--dangerously-skip-permissions$T" && block "--dangerously-sk
 # `git commit -n` is the short form of --no-verify, also inside a cluster such
 # as -nm or -an. Only flags that take no value may come before the n, so
 # -uno (--untracked-files=no) and -S<keyid> are not matched.
-has "${GIT}commit([[:space:]].*)?[[:space:]]-[aeiopqsvz]*n[a-zA-Z]*$T" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
+grep -E -q -- "${GIT}commit([[:space:]].*)?[[:space:]]-[aeiopqsvz]*n[a-zA-Z]*$T" <<<"$view"$'\n'"$flat" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
 
 # Repointing core.hooksPath skips the hooks without any --no-verify flag.
 # Only `git -c core.hooksPath=...` and `git config core.hooksPath <value>`
@@ -214,7 +234,7 @@ hasi "${GITCMD}(.*[[:space:]])?(-c[[:space:]]+core\\.hookspath=|config[[:space:]
 # in a cluster such as -fu), or a +refspec - all within the same `git push`.
 # The branch must be a whole ref (main, HEAD:main, +main, refs/heads/main),
 # so feature branches such as feature/main-menu are not caught.
-if grep -E -- "${GIT}push$T" <<<"$view" \
+if grep -E -- "${GIT}push$T" <<<"$view"$'\n'"$flat" \
    | grep -E -- "(--force(-with-lease[^[:space:]]*)?$T|[[:space:]]-[a-zA-Z]*f[a-zA-Z]*$T|[[:space:]]\\+[^[:space:]]+)" \
    | grep -E -- "(^|[[:space:]:+]|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)$T" >/dev/null; then
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
