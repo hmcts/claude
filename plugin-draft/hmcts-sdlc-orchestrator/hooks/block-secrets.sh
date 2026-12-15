@@ -73,11 +73,12 @@ for p in "${patterns[@]}"; do
 done
 
 # Database URL with credentials: scheme://user:password@host. The password
-# may contain a /. Not credentials: a port followed by a path and a later @
-# (host:5432/db?user=a@b), and a password that is a whole ${NAME} / $VAR
+# may contain a / and may start with digits (admin:12345/abc@db). Not
+# credentials: a port, with or without a path, then a ?key= query that holds
+# the @ (host:5432/db?user=a@b), and a password that is a whole ${NAME} / $VAR
 # reference.
 db_urls="$(grep -E -o -- '(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/@[:space:]:]+:[^@[:space:]]+@' <<<"$text" || true)"
-if [[ -n "$db_urls" ]] && grep -E -v -- '://[^/@:]+:[0-9]+[/?]|:(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$[A-Za-z_][A-Za-z0-9_]*)@$' <<<"$db_urls" >/dev/null; then
+if [[ -n "$db_urls" ]] && grep -E -v -- '://[^/@:]+:[0-9]{1,5}(/[^@?]*)?\?[A-Za-z_.-]+=|:(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$[A-Za-z_][A-Za-z0-9_]*)@$' <<<"$db_urls" >/dev/null; then
   blocked "DB connection w/ creds"
 fi
 

@@ -525,3 +525,39 @@ cases:
     prompt: "\"defendantName\": \"John Sm{{}}ith\""
     expect: block
     known_gap: "snake_case and camelCase name keys are not matched, so identifiers in code stay writable"
+
+  # --- Tenth code review ---
+  - id: lower-court-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Lower court reference: T2024{{}}0123"
+    expect: block
+    label: Court reference label
+
+  - id: upper-court-number
+    prompt: "upper court number: 2024{{}}0123"
+    expect: block
+    label: Court reference label
+
+  - id: lower-case-number-still-not-a-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "lower case number: 12345"
+    expect: allow
+
+  - id: name-label-with-title-case-not-applicable
+    write:
+      file_path: /repo/docs/form.md
+      content: "Witness name: Not Applicable"
+    expect: allow
+
+  - id: name-label-with-title-case-required-field
+    write:
+      file_path: /repo/docs/form.md
+      content: "Defendant name: Required Field"
+    expect: allow
+
+  - id: name-label-with-form-word-then-surname
+    prompt: "Witn{{}}ess name: Not Smith"
+    expect: block
+    label: Defendant block

@@ -37,8 +37,9 @@ EOF
 #       - the quoted argument of -m / --message / --body / --title / --notes /
 #         --description / --subject / --grep, and of echo / printf;
 #       - the body of a here-document read by cat or tee.
-#     A double-quoted message that contains $( ) or backticks is not replaced;
-#     it is read as commands instead (so `-m "$(cat <<EOF ...)"` still works).
+#     A double-quoted message that contains $( ) or backticks is replaced
+#     too, and its text is also read as commands on lines of their own (so
+#     `-m "$(cat <<EOF ...)"` still works and a flag after it is still seen).
 #  3. Nothing at all is replaced when the command mentions a shell that could
 #     run that text (sh, bash, zsh ..., eval, xargs, source, ssh): piping an
 #     echo to sh, `bash -c`, `bash <<<` and `cat <<EOF | bash` are all checked.
@@ -70,8 +71,10 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
   function quoted(body, kind, closed,   hs) {
     if (!closed) confused = 1
     if (closed && !sink && (tail ~ /(^|[ \t])(-[a-zA-Z]*m|--(message|body|title|notes|description|subject|grep))(=|[ \t]+)?$/ || head ~ /^[ \t]*(echo|printf)[ \t]/)) {
-      if (kind == "d" && body ~ /\$\(|`/) { printf "\n"; norm(body, 1); printf "\n"; reset(); put(" ") }
-      else put("_Q_")
+      # The commands inside are read afterwards, on lines of their own, so
+      # the command they sit in stays whole (`git commit -m "$(date)" -n`).
+      if (kind == "d" && body ~ /\$\(|`/) { extra[++nextra] = body; extranc[nextra] = 1 }
+      put("_Q_")
       return
     }
     # Kept text that holds commands of its own is also read as commands:
@@ -79,17 +82,17 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
     # Quotes nested in a script are removed the same way ('main' -> main).
     if (sink && body ~ /[;|&()`\n\047"]/) {
       if (kind == "d") gsub(/\\"/, "\"", body)
-      printf "\n"; norm(body, kind == "d"); printf "\n"; reset(); put(" "); return
+      extra[++nextra] = body; extranc[nextra] = (kind == "d"); put("_Q_"); return
     }
     # Such text is wrapped in \001 ... \002 so the commit -n rule can leave it out.
-    if (kind == "d" && body ~ /\$\(|`/) { extra[++nextra] = body; hs = 1 }
+    if (kind == "d" && body ~ /\$\(|`/) { extra[++nextra] = body; extranc[nextra] = 1; hs = 1 }
     gsub(/[;|&()`<>\n]/, " ", body)
     if (hs) printf "\001"
     put(body)
     if (hs) printf "\002"
   }
   # nc: the text came from inside double quotes, where # is not a comment.
-  function norm(s, nc,   i, n, c, d, j, k, e, q, word, strip, line, found, pend, pstrip, pq, bd) {
+  function norm(s, nc,   i, n, c, d, j, k, e, q, m, ansi, odd, word, strip, line, found, pend, pstrip, pq, bd) {
     reset(); prev = ""; pend = ""
     i = 1; n = length(s)
     while (i <= n) {
@@ -97,8 +100,10 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
       if (c == "\\") {
         d = substr(s, i + 1, 1)
         # \git is git; other escapes are kept; a continuation is joined.
+        # An escaped character is part of a word: the # of `\ #` is not a
+        # comment, and a single quote after `\$` does not open an ANSI-C string.
         if (d ~ /[A-Za-z0-9]/) put(d)
-        else if (d != "\n") put(c d)
+        else if (d != "\n") { put(c d); prev = "x" }
         i += 2; continue
       }
       # Inside ${ ... } a # is an operator, not a comment.
@@ -109,10 +114,19 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
         continue
       }
       if (c == "\047" || c == "\"") {
+        # Single quotes have backslash escapes only as an ANSI-C string, a $
+        # then the quote. The $ must be a real one: not escaped (\$) and not
+        # the second $ of $$.
+        m = 0; k = i - 1
+        while (k >= 1 && substr(s, k, 1) == "$") { m++; k-- }
+        e = 0
+        while (k >= 1 && substr(s, k, 1) == "\\") { e++; k-- }
+        if (e % 2) m--
+        ansi = (c == "\047" && m % 2 == 1)
         j = i + 1; found = 0
         while (j <= n) {
           d = substr(s, j, 1)
-          if (d == "\\" && (c == "\"" || prev == "$")) { j += 2; continue }
+          if (d == "\\" && (c == "\"" || ansi)) { j += 2; continue }
           # "$(cat <<EOF ... EOF)": the body may itself contain a double quote.
           if (d == "$" && c == "\"" && match(substr(s, j, 80), /^\$\(cat[ \t]*<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?[ \t]*\n/)) {
             word = substr(s, j, RLENGTH); k = j + RLENGTH - 1
@@ -133,14 +147,24 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
         j = i + 2; strip = 0
         if (substr(s, j, 1) == "-") { strip = 1; j++ }
         while (substr(s, j, 1) ~ /[ \t]/) j++
-        q = substr(s, j, 1)
-        if (q == "\047" || q == "\"") j++; else q = ""
-        k = j
-        while (substr(s, k, 1) ~ /[A-Za-z0-9_.-]/) k++
-        word = substr(s, j, k - j)
-        if (word != "") {
-          if (q != "" && substr(s, k, 1) == q) k++
-          if (!sink && head ~ /^[ \t]*(cat|tee)([ \t]|$)/) { pend = word; pstrip = strip; pq = q }
+        # The delimiter as bash reads it: quotes and backslashes are removed
+        # (E\OF and "E"OF both end at EOF), and any of them makes it quoted.
+        k = j; word = ""; q = ""; odd = 0
+        while (k <= n) {
+          d = substr(s, k, 1)
+          if (d == "\\") { q = d; word = word substr(s, k + 1, 1); k += 2; continue }
+          if (d == "\047" || d == "\"") {
+            e = index(substr(s, k + 1), d)
+            if (e == 0) { odd = 1; break }
+            q = d; word = word substr(s, k + 1, e - 1); k += e + 1; continue
+          }
+          if (d ~ /[ \t\n;|&()<>`]/) break
+          word = word d; k++
+        }
+        if (k > j && !odd) {
+          # A body is skipped only for a plain delimiter; after any other the
+          # body is read as commands.
+          if (word ~ /^[A-Za-z0-9_.-]+$/ && !sink && head ~ /^[ \t]*(cat|tee)([ \t]|$)/) { pend = word; pstrip = strip; pq = q }
           put(" "); i = k; continue
         }
       }
@@ -170,7 +194,7 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
   { all = all $0 "\n" }
   END {
     norm(all, 0); printf "\n"
-    for (x = 1; x <= nextra; x++) { norm(extra[x], 1); printf "\n" }
+    for (x = 1; x <= nextra; x++) { norm(extra[x], extranc[x]); printf "\n" }
     exit (confused ? 3 : 0)
   }
 ' | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
@@ -194,13 +218,23 @@ flat="$(awk '{
   }' <<<"$pre" | tr -d '\001\002' | tr ';|&()`' '\n\n\n\n\n\n')"
 
 # A third view for the `git commit -n` rule, holding only each command's own
-# words: the text of a substitution, quoted or not, is left out, so the -n of
+# words: the text of a substitution, quoted or not, is taken out, so the -n of
 # `git commit --date="$(git log -n 1 ...)"` is not read as the commit's flag.
+# The substitution's text becomes a command of its own, so a commit inside one
+# (`x=$(git commit -n ...)`) is still checked.
 bare="$(awk '{
-    line = $0
-    gsub(/\001[^\002]*\002/, " ", line)
-    while (match(line, /\$\([^()]*\)|`[^`]*`/)) line = substr(line, 1, RSTART - 1) " " substr(line, RSTART + RLENGTH)
-    print line
+    nq = 1; q[1] = $0
+    for (x = 1; x <= nq; x++) {
+      line = q[x]
+      gsub(/\001[^\002]*\002/, " ", line)
+      while (match(line, /\$\([^()]*\)|`[^`]*`/)) {
+        inner = substr(line, RSTART, RLENGTH)
+        sub(/^(\$\(|`)/, "", inner); sub(/[)`]$/, "", inner)
+        q[++nq] = inner
+        line = substr(line, 1, RSTART - 1) " " substr(line, RSTART + RLENGTH)
+      }
+      print line
+    }
   }' <<<"$pre" | tr ';|&()`' '\n\n\n\n\n\n')"
 
 # Start of a command, allowing VAR=value prefixes and wrappers such as sudo.
@@ -292,7 +326,8 @@ RM='(^|[[:space:]])([^[:space:]]*/)?rm[[:space:]]'
 # `find ... -exec rm {}` is not read as -r.
 REC="${RM}(.*[[:space:]])?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(\$|[[:space:]])"
 CHILD='[^/[:space:]*]+'
-HOMEDIR='(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]*]+|/home/[^/[:space:]*]+)'
+# ${HOME:?}, ${HOME:-x} and ${HOME:=x} are still the home directory when it is set.
+HOMEDIR='(~|\$HOME|\$\{HOME(:?[-?=][^}]*)?\}|/Users/[^/[:space:]*]+|/home/[^/[:space:]*]+)'
 LAST='[^/[:space:]]+'   # a final path segment, which may be a glob (cpp-*, .*, D*)
 SYSDIR="/(etc|usr|var|bin|sbin|lib|lib64|opt|System|Library|Applications|Volumes|private|root|boot|dev|proc|sys|run|srv|mnt|media|data|Users|home)(/${LAST})?"
 # Anything, at any depth, under a true system root. /var is limited to its
@@ -302,12 +337,16 @@ REPO='cpp?-[^/[:space:]]*'   # a CPP repo name: cpp-context-hearing, cp-framewor
 END="(/|/\\*|/\\.)?$T"
 TARGET="[[:space:]]((/|/\\*|/\\.)$T|(/${LAST}|${SYSDIR}|${SYSDEEP}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST})${END})"
 # A repo-named directory at any depth below home, unless the path runs
-# through a dependency cache, build output or another repo-named directory
-# (node_modules/cp-file, .m2/.../cp-foo, <repo>/<cpp-module>) or is already
-# inside a ~/cpp/<repo>/ checkout (~/cpp/<repo>/docs/cp-notes). The whole
+# through a dependency cache or another repo-named directory
+# (node_modules/cp-file, .m2/.../cp-foo, <repo>/<cpp-module>), through the
+# build output of a project (~/work/app/target/cp-foo; a build-like name
+# directly under home, ~/dist, is not a project's output), or is already
+# inside a ~/cpp/<repo>/ checkout (~/cpp/<repo>/docs/cp-notes; only the cpp/
+# directly under home, so ~/code/cpp/hmcts/<repo> is a checkout). The whole
 # contents of a checkout (<repo>/* , <repo>/.) are still a protected target.
 REPO_TARGET="[[:space:]]${HOMEDIR}(/${CHILD})*/${REPO}${END}"
-NOT_CHECKOUT='/(node_modules|\.m2|\.gradle|\.npm|\.cache|target|build|dist|vendor|cpp?-[^/]*|cpp/[^/[:space:]]+)/([^[:space:]*.]|[*.][^[:space:]])'
+INSIDE='/([^[:space:]*.]|[*.][^[:space:]])'   # something below the directory, not its whole contents
+NOT_CHECKOUT="/(node_modules|\\.m2|\\.gradle|\\.npm|\\.cache|cpp?-[^/]*)${INSIDE}|^[[:space:]]*${HOMEDIR}(/${CHILD})+/(target|build|dist|vendor)${INSIDE}|^[[:space:]]*${HOMEDIR}/cpp/${CHILD}${INSIDE}"
 rm_block() { block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home, system or workspace directory."; }
 # Repeated slashes are collapsed (~// is ~/) and spaces doubled, so each
 # target keeps its own leading space when matched one at a time.

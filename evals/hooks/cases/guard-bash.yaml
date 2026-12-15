@@ -1531,3 +1531,150 @@ cases:
     bash: "rm -rf ~someone"
     expect: block
     known_gap: "the ~user form of a home directory is not recognised"
+
+  # --- Tenth code review ---
+  - id: commit-n-after-substitution-message
+    bash: git commit -m "$(date)" -n
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-after-heredoc-message
+    bash: |-
+      git commit -m "$(cat <<'EOF'
+      Tidy the listing notes
+      EOF
+      )" -n
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-after-substitution-message-with-shell-named
+    bash: git commit -m "$(date)" -n | sh
+    expect: block
+    label: git commit -n
+
+  - id: commit-with-substitution-message
+    bash: git commit -m "$(date)"
+    expect: allow
+
+  - id: commit-n-inside-substitution
+    bash: result=$(git commit -n -m "wip")
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-inside-backticks
+    bash: x=`git commit -n -m wip`
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-inside-quoted-substitution
+    bash: echo "$(git commit -n -m wip)"
+    expect: block
+    label: git commit -n
+
+  - id: log-n-inside-substitution
+    bash: latest=$(git log -n 3 --oneline)
+    expect: allow
+
+  - id: rm-rf-home-after-escaped-space-and-hash
+    bash: 'echo done \ # tidy; rm -rf ~'
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-after-escaped-hash
+    bash: echo a \# b; rm -rf ~
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-in-a-real-comment
+    bash: "echo done # tidy; rm -rf ~"
+    expect: allow
+
+  - id: rm-rf-home-after-escaped-dollar-and-quote
+    bash: |-
+      echo \$'\' ; rm -rf ~ #'
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-after-pid-dollars-and-quote
+    bash: |-
+      echo $$'\' ; rm -rf ~ #'
+    expect: block
+    label: rm -rf
+
+  - id: ansi-c-string-with-escaped-quote
+    bash: |-
+      echo $'it\'s' # rm -rf ~
+    expect: allow
+
+  - id: rm-rf-home-after-heredoc-with-backslash-delimiter
+    bash: |-
+      cat <<E\OF
+      hello
+      EOF
+      rm -rf ~
+      E
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-after-heredoc-with-part-quoted-delimiter
+    bash: |-
+      cat <<"E"OF
+      hello
+      EOF
+      rm -rf ~
+      E
+    expect: block
+    label: rm -rf
+
+  - id: heredoc-body-with-backslash-delimiter
+    bash: |-
+      cat <<E\OF
+      to clean up, run rm -rf ~
+      EOF
+    expect: allow
+
+  - id: rm-rf-repo-checkout-below-a-nested-cpp-directory
+    bash: "rm -rf ~/code/cpp/hmcts/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-in-build-named-directory-under-home
+    bash: "rm -rf ~/dist/cp-framework-libraries"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-in-build-named-directory-under-users-home
+    bash: "rm -rf /Users/someone/build/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-cp-named-build-output-of-a-project
+    bash: "rm -rf ~/code/myproj/dist/cp-foo"
+    expect: allow
+
+  - id: rm-rf-cp-named-directory-inside-nested-checkout
+    bash: "rm -rf ~/code/cpp/cpp-context-hearing/docs/cp-notes"
+    expect: allow
+
+  - id: rm-rf-home-required-expansion-cpp
+    bash: rm -rf "${HOME:?}/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-required-expansion-with-message
+    bash: rm -rf "${HOME:?not set}/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-default-expansion
+    bash: rm -rf "${HOME:-/nonexistent}"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-build-directory-below-home-required-expansion
+    bash: rm -rf "${HOME:?}/cpp/claude/build"
+    expect: allow
+
+  - id: rm-rf-home-alternate-expansion
+    bash: rm -rf "${HOME:+scratch}/cpp"
+    expect: allow
