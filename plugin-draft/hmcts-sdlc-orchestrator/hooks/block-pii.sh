@@ -71,13 +71,17 @@ done
 
 # Defendant / witness / victim name: the label (any case, words separated by
 # whitespace or a hyphen, so camelCase / snake_case identifiers in code are
-# not matched) followed by a value that starts with a capital letter.
+# not matched) followed by a value that starts with a letter, in any case:
+# typed prompts are often lower case. Every label on a line is tested.
+# Form text is exempt by its first word (required, optional, tbc, n/a, free
+# text, string, the ...), so a template or a field description stays writable.
 # Between the separator and the value there may be quotes or Markdown marks
 # (": **Name**", ": #123", ': "x"').
 LEAD='[[:space:]"'"'"'*_#]{0,6}'
-name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)["'"'"']?[[:space:]]*[:=].*'
+name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)["'"'"']?[[:space:]]*[:=]'"$LEAD"'[A-Za-z][A-Za-z/]*'
+FORM_TEXT='(required|optional|mandatory|tbc|tbd|n/a|na|none|null|nil|unknown|redacted|withheld|string|text|free|blank|empty|the|is|as|must|should|see|not|max|maximum|min|minimum|field|value|label|placeholder)'
 names="$(grep -E -i -o -- "$name_label" <<<"$text" || true)"
-if [[ -n "$names" ]] && grep -E -- "^[^:=]*[:=]$LEAD[A-Z]" <<<"$names" >/dev/null; then
+if [[ -n "$names" ]] && grep -E -i -v -- "[:=]$LEAD$FORM_TEXT\$" <<<"$names" >/dev/null; then
   blocked "Defendant block"
 fi
 

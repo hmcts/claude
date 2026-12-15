@@ -283,10 +283,10 @@ cases:
     expect: block
     known_gap: "'born' is not a recognised date-of-birth label"
 
-  - id: gap-defendant-name-lowercase-value
+  - id: defendant-name-lowercase-value
     prompt: "defen{{}}dant name: john example"
     expect: block
-    known_gap: "the value must start with a capital letter, so an all-lower-case name is treated as prose"
+    label: Defendant block
 
   - id: gap-court-reference-short-value
     prompt: "ca{{}}se number: 12"
@@ -415,19 +415,18 @@ cases:
     known_gap: "the value must be on the same line as the label"
 
   # --- Fifth code review ---
-  - id: gap-fp-name-label-with-capitalised-form-text
+  - id: name-label-with-capitalised-form-text
     write:
       file_path: /repo/docs/notes.md
       content: "Witness name: Required field"
     expect: allow
-    known_gap: "any capitalised value after a name label is read as a name"
 
-  - id: gap-second-name-label-on-a-line
+  - id: second-name-label-on-a-line
     write:
       file_path: /repo/docs/notes.md
       content: "Witness name: n/a, Defendant name: Te{{}}st Per{{}}son"
     expect: block
-    known_gap: "only the first name label on a line is tested"
+    label: Defendant block
 
   - id: gap-fp-case-ref-holding-a-uuid
     write:
@@ -457,3 +456,28 @@ cases:
       content: "Case reference: `T2024{{}}0123`"
     expect: block
     known_gap: "a value wrapped in backticks is not reached after the label"
+
+  # --- Merge blocker: lower-case name after a name label ---
+  - id: witness-name-lowercase-in-prompt
+    prompt: "the wit{{}}ness name: jane exa{{}}mple gave a statement"
+    expect: block
+    label: Defendant block
+
+  - id: victim-surname-lowercase-quoted
+    write:
+      file_path: /repo/docs/notes.md
+      content: "vic{{}}tim surname = 'exa{{}}mple'"
+    expect: block
+    label: Defendant block
+
+  - id: name-label-form-text-lowercase-words
+    write:
+      file_path: /repo/docs/form.md
+      content: "Defendant name: optional\nWitness name: tbc\nVictim name: n/a\nWitness surname: free text\nDefendant surname: string, max 100 characters"
+    expect: allow
+
+  - id: name-label-field-description
+    write:
+      file_path: /repo/docs/api.md
+      content: "defendant name: the name as recorded on the charge sheet"
+    expect: allow
