@@ -639,10 +639,10 @@ cases:
     expect: block
     known_gap: "a relative target is not resolved against the working directory, so a checkout named without its path is not recognised"
 
-  - id: gap-rm-rf-repo-checkout-outside-cpp
+  - id: rm-rf-repo-checkout-outside-cpp
     bash: "rm -rf /Users/someone/code/cpp-context-hearing"
     expect: block
-    known_gap: "only checkouts directly under a cpp/ folder in the home directory are recognised"
+    label: rm -rf
 
   # --- Second code review: quoting, continuations, sh -c, redirects, non-prod ---
   - id: force-push-between-apostrophes
@@ -1374,3 +1374,36 @@ cases:
     bash: "git $(echo push) --force origin main"
     expect: block
     known_gap: "the subcommand itself must be written out; a substitution that produces 'push' or 'commit' is not resolved"
+
+  # --- Merge blocker: repo checkout outside ~/cpp/ ---
+  - id: rm-rf-repo-checkout-linux-home-work
+    bash: "rm -rf /home/someone/work/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-deep-under-home
+    bash: "rm -rf ~/dev/hmcts/crime/cpp-ui-hearing/"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-legacy-cp-repo-outside-cpp
+    bash: "rm -rf $HOME/code/cp-framework-libraries"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-glob-outside-cpp
+    bash: "rm -rf ~/code/cpp-*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-target-inside-checkout-outside-cpp
+    bash: "rm -rf /Users/someone/code/cpp-context-hearing/target"
+    expect: allow
+
+  - id: rm-rf-node-modules-inside-checkout-outside-cpp
+    bash: "rm -rf ~/dev/hmcts/cpp-ui-hearing/node_modules"
+    expect: allow
+
+  - id: rm-rf-unrelated-deep-directory-under-home
+    bash: "rm -rf ~/code/scratch/copy-of-notes"
+    expect: allow

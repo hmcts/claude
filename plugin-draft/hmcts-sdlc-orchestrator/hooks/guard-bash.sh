@@ -266,6 +266,8 @@ hasl "(jdbc:(postgresql|mysql|mariadb)|postgres(ql)?|mysql|mariadb)://[^/?[:spac
 #  - a home directory (~, $HOME, /Users/<name>, /home/<name>) and anything
 #    directly inside it (~/Documents, ~/cpp)
 #  - a repo checkout directly under cpp/ (~/cpp/<repo>)
+#  - a directory named cpp-* or cp-* at any depth below a home directory
+#    (~/code/cpp-context-hearing), wherever the workspace is checked out
 # The last segment may be a glob (~/cpp/cpp-*, ~/.*, ~/cpp/*/).
 # Deeper paths, such as ~/cpp/<repo>/target or /tmp/build, are allowed.
 # rm may be written with a path or a leading backslash (/bin/rm, \rm).
@@ -277,7 +279,8 @@ CHILD='[^/[:space:]*]+'
 HOMEDIR='(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]*]+|/home/[^/[:space:]*]+)'
 LAST='[^/[:space:]]+'   # a final path segment, which may be a glob (cpp-*, .*, D*)
 SYSDIR="/(etc|usr|var|bin|sbin|lib|lib64|opt|System|Library|Applications|Volumes|private|root|boot|dev|proc|sys|run|srv|mnt|media|data|Users|home)(/${LAST})?"
-TARGET="[[:space:]](/|/\\*|/\\.|(/${LAST}|${SYSDIR}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST})(/|/\\*|/\\.)?)$T"
+REPO='cpp?-[^/[:space:]]*'   # a CPP repo name: cpp-context-hearing, cp-framework-libraries, cpp-*
+TARGET="[[:space:]](/|/\\*|/\\.|(/${LAST}|${SYSDIR}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST}|${HOMEDIR}(/${CHILD})*/${REPO})(/|/\\*|/\\.)?)$T"
 if grep -E -- "$RM" <<<"$view" | grep -E -- "$REC" | grep -E -- "$TARGET" >/dev/null; then
   block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home, system or workspace directory."
 fi
