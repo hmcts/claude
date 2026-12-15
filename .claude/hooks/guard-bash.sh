@@ -254,7 +254,7 @@ grep -E -q 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b' <<<"$lcmd"
 # blocked in any command.
 DBC="(^|[[:space:]])([^[:space:]]*/)?(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump|mysqlsh|mycli|mariadb)[[:space:]]"
 db_block() { block "DB connection to prod/live" "Do not connect Claude to production databases."; }
-hasl "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)([^[:space:]]*[^a-z0-9_])?(production|prod|live)([^a-z]|\$)" && db_block
+hasl "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)([^[:space:]]*[^a-z0-9_[:space:]])?(production|prod|live)([^a-z]|\$)" && db_block
 hasl "${DBC}.*(://|host=)[^/?[:space:]]*\\b(production|prod|live)([^a-z]|\$)"                                       && db_block
 hasl "(^|[[:space:]])(pghost|mysql_host)=[^[:space:]]*\\b(production|prod|live)([^a-z]|\$)"                        && db_block
 hasl "(jdbc:(postgresql|mysql|mariadb)|postgres(ql)?|mysql|mariadb)://[^/?[:space:]]*\\b(production|prod|live)([^a-z]|\$)"                 && db_block
@@ -263,6 +263,7 @@ hasl "(jdbc:(postgresql|mysql|mariadb)|postgres(ql)?|mysql|mariadb)://[^/?[:spac
 # contents (<dir>/ , <dir>/* , <dir>/.):
 #  - / and any top-level directory (/tmp, /srv, /Volumes)
 #  - anything directly inside a system directory (/usr/local, /Volumes/Data)
+#  - anything at any depth under a system root (/usr/local/bin, /etc/ssh/keys)
 #  - a home directory (~, $HOME, /Users/<name>, /home/<name>) and anything
 #    directly inside it (~/Documents, ~/cpp)
 #  - a repo checkout directly under cpp/ (~/cpp/<repo>)
@@ -279,10 +280,24 @@ CHILD='[^/[:space:]*]+'
 HOMEDIR='(~|\$HOME|\$\{HOME\}|/Users/[^/[:space:]*]+|/home/[^/[:space:]*]+)'
 LAST='[^/[:space:]]+'   # a final path segment, which may be a glob (cpp-*, .*, D*)
 SYSDIR="/(etc|usr|var|bin|sbin|lib|lib64|opt|System|Library|Applications|Volumes|private|root|boot|dev|proc|sys|run|srv|mnt|media|data|Users|home)(/${LAST})?"
+# Anything, at any depth, under a true system root. /var is limited to its
+# system subdirectories, so temp paths (/var/folders/..., /var/tmp/x) stay allowed.
+SYSDEEP="/((etc|usr|bin|sbin|lib|lib64|System|Library|Applications|boot)|var/(lib|log|db|root|run|spool|mail|backups|cache|opt|www))(/${LAST})+"
 REPO='cpp?-[^/[:space:]]*'   # a CPP repo name: cpp-context-hearing, cp-framework-libraries, cpp-*
-TARGET="[[:space:]](/|/\\*|/\\.|(/${LAST}|${SYSDIR}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST}|${HOMEDIR}(/${CHILD})*/${REPO})(/|/\\*|/\\.)?)$T"
-if grep -E -- "$RM" <<<"$view" | grep -E -- "$REC" | grep -E -- "$TARGET" >/dev/null; then
-  block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home, system or workspace directory."
+END="(/|/\\*|/\\.)?$T"
+TARGET="[[:space:]]((/|/\\*|/\\.)$T|(/${LAST}|${SYSDIR}|${SYSDEEP}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST})${END})"
+# A repo-named directory at any depth below home, unless the path runs
+# through a dependency cache, build output or another repo-named directory
+# (node_modules/cp-file, .m2/.../cp-foo, <repo>/<cpp-module>).
+REPO_TARGET="[[:space:]]${HOMEDIR}(/${CHILD})*/${REPO}${END}"
+NOT_CHECKOUT='/(node_modules|\.m2|\.gradle|\.npm|\.cache|target|build|dist|vendor|cpp?-[^/]*)/[^[:space:]]'
+rm_block() { block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home, system or workspace directory."; }
+# Repeated slashes are collapsed (~// is ~/) and spaces doubled, so each
+# target keeps its own leading space when matched one at a time.
+rms="$(grep -E -- "$RM" <<<"$view" | grep -E -- "$REC" | sed -E -e 's#/+#/#g' -e 's/[[:space:]]/  /g' || true)"
+if [[ -n "$rms" ]]; then
+  grep -E -q -- "$TARGET" <<<"$rms" && rm_block
+  if grep -E -o -- "$REPO_TARGET" <<<"$rms" | grep -E -v -- "$NOT_CHECKOUT" >/dev/null; then rm_block; fi
 fi
 
 exit 0

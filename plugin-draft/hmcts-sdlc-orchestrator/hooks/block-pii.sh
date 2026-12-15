@@ -74,15 +74,19 @@ done
 # not matched) followed by a value that starts with a letter, in any case:
 # typed prompts are often lower case. Every label on a line is tested.
 # Form text is exempt by its first word (required, optional, tbc, n/a, free
-# text, string, the ...), so a template or a field description stays writable.
+# text, string, the ...), so a template or a field description stays writable,
+# unless a capitalised word follows it ("Max Power" is a name, "max length" is not).
 # Between the separator and the value there may be quotes or Markdown marks
 # (": **Name**", ": #123", ': "x"').
 LEAD='[[:space:]"'"'"'*_#]{0,6}'
-name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)["'"'"']?[[:space:]]*[:=]'"$LEAD"'[A-Za-z][A-Za-z/]*'
+name_label='\b(defendant|witness|victim)[[:space:]-]+(name|surname)["'"'"']?[[:space:]]*[:=]'"$LEAD"'[A-Za-z][A-Za-z/]*([[:space:]]+[A-Za-z]+)?'
 FORM_TEXT='(required|optional|mandatory|tbc|tbd|n/a|na|none|null|nil|unknown|redacted|withheld|string|text|free|blank|empty|the|is|as|must|should|see|not|max|maximum|min|minimum|field|value|label|placeholder)'
 names="$(grep -E -i -o -- "$name_label" <<<"$text" || true)"
-if [[ -n "$names" ]] && grep -E -i -v -- "[:=]$LEAD$FORM_TEXT\$" <<<"$names" >/dev/null; then
-  blocked "Defendant block"
+if [[ -n "$names" ]]; then
+  # Not form text at all ...
+  grep -E -i -v -- "[:=]$LEAD$FORM_TEXT([[:space:]]+[A-Za-z]+)?\$" <<<"$names" >/dev/null && blocked "Defendant block"
+  # ... or a form word followed by a capitalised word, which is a name (Max Power).
+  grep -E -- "[:=]$LEAD[A-Za-z/]+[[:space:]]+[A-Z][A-Za-z]*\$" <<<"$names" >/dev/null && blocked "Defendant block"
 fi
 
 # Court / case reference: the label in any spelling (case number, case_number,

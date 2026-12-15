@@ -481,3 +481,47 @@ cases:
       file_path: /repo/docs/api.md
       content: "defendant name: the name as recorded on the charge sheet"
     expect: allow
+
+  # --- Eighth code review ---
+  - id: name-starting-with-form-word-max
+    prompt: "Defendant name: Max Po{{}}wer"
+    expect: block
+    label: Defendant block
+
+  - id: name-starting-with-form-word-na
+    prompt: "Defendant name: Na L{{}}i"
+    expect: block
+    label: Defendant block
+
+  - id: name-label-max-length-form-text
+    write:
+      file_path: /repo/docs/form.md
+      content: "Witness name: max length 50"
+    expect: allow
+
+  - id: gap-lowercase-name-starting-with-form-word
+    prompt: "defendant name: max po{{}}wer"
+    expect: block
+    known_gap: "a lower-case value whose first word is a form word (max, min, free, na) is read as form text"
+
+  - id: gap-fp-prose-after-name-label
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "Defendant name: displayed in the header"
+    expect: allow
+    known_gap: "any word after a name label counts as a value unless it is on the form-text list"
+
+  - id: gap-case-reference-number-label
+    prompt: "Case reference number: T2024{{}}0123"
+    expect: block
+    known_gap: "ref / reference / number must come straight before the separator, so 'reference number' is not matched"
+
+  - id: gap-name-in-snake-case-key
+    prompt: "defendant_name: John Sm{{}}ith"
+    expect: block
+    known_gap: "snake_case and camelCase name keys are not matched, so identifiers in code stay writable"
+
+  - id: gap-name-in-camel-case-json-key
+    prompt: "\"defendantName\": \"John Sm{{}}ith\""
+    expect: block
+    known_gap: "snake_case and camelCase name keys are not matched, so identifiers in code stay writable"

@@ -54,7 +54,6 @@ patterns=(
   "Atlassian API token::ATATT[A-Za-z0-9_=-]{20,}"
   "Entra client secret::(^|[^A-Za-z0-9_~.-])[A-Za-z0-9_.-]{3}[A-Za-z0-9]Q~[A-Za-z0-9_~.-]{31,}"
   "Slack token::xox[baprs]-[A-Za-z0-9-]{10,}"
-  "DB connection w/ creds::(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/[:space:]:]+:[^@[:space:]]+@"
 )
 
 blocked() {
@@ -73,6 +72,15 @@ for p in "${patterns[@]}"; do
   if grep -E -q -- "${p#*::}" <<<"$text"; then blocked "${p%%::*}"; fi
 done
 
+# Database URL with credentials: scheme://user:password@host. The password
+# stops at / so a port and a later @ (host:5432/db?user=a@b) are not read as
+# credentials, and a password that is a whole ${NAME} / $VAR reference is not
+# a literal secret.
+db_urls="$(grep -E -o -- '(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/@[:space:]:]+:[^@/[:space:]]+@' <<<"$text" || true)"
+if [[ -n "$db_urls" ]] && grep -E -v -- ':(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$[A-Za-z_][A-Za-z0-9_]*)@$' <<<"$db_urls" >/dev/null; then
+  blocked "DB connection w/ creds"
+fi
+
 # Password assignments, matched case-insensitively so PASSWORD / DB_PASSWORD
 # are caught. Each candidate is then checked against the exemptions below.
 
@@ -86,7 +94,7 @@ done
 #        resetPassword: 'reset-password', INVALID_PASSWORD = "error.invalid.password";
 #      - the key's own name: confirmPassword: 'confirmPassword';
 #      - a sentence of words with no digits, but only in a UI label file
-#        (under i18n / locales / translations / assets / labels, or named
+#        (under i18n / locales / translations / labels, or named
 #        messages* / labels* / translations*): "confirmPassword": "Passwords
 #        must match". Anywhere else, and in a prompt, a quoted run of plain
 #        words is treated as a passphrase and blocked;
@@ -100,7 +108,7 @@ VAR='\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*'
 # default) and @maven.filter@ tokens.
 STANDIN='<[^<>]*>|\*+|\$\{[A-Za-z_][A-Za-z0-9_.-]*:\}|@[A-Za-z0-9_.-]+@'
 quoted='[A-Za-z0-9_.-]*(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
-LABEL_FILE='/(i18n|l10n|locales?|lang|translations?|assets|labels?)/|(^|/)(messages|labels|translations|i18n|locale|lang)[^/]*\.(json|properties|ya?ml|ts|js)$'
+LABEL_FILE='/(i18n|l10n|locales?|lang|translations?|labels?)/|(^|/)(messages|labels|translations|i18n|locale|lang)[^/]*\.(json|properties|ya?ml|ts|js)$'
 sentence=""
 if [[ -n "$file" ]] && grep -E -i -q -- "$LABEL_FILE" <<<"$file"; then sentence='|[A-Za-z]+([ ][A-Za-z,.!?-]+)+'; fi
 whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z]*[_./-][A-Za-z_./-]*'"$sentence"')'"$Q"'$'

@@ -1407,3 +1407,72 @@ cases:
   - id: rm-rf-unrelated-deep-directory-under-home
     bash: "rm -rf ~/code/scratch/copy-of-notes"
     expect: allow
+
+  # --- Eighth code review ---
+  - id: rm-rf-deep-under-usr
+    bash: "rm -rf /usr/local/bin"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-deep-under-etc
+    bash: "rm -rf /etc/ssh/keys"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-deep-under-system
+    bash: "rm -rf /System/Library/Frameworks"
+    expect: block
+    label: rm -rf
+
+  - id: sudo-rm-rf-var-lib-postgresql
+    bash: "sudo rm -rf /var/lib/postgresql"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-var-folders-temp
+    bash: "rm -rf /var/folders/ab/T/tmp123"
+    expect: allow
+
+  - id: rm-rf-var-tmp-build
+    bash: "rm -rf /var/tmp/build"
+    expect: allow
+
+  - id: rm-rf-home-double-slash
+    bash: "rm -rf ~//"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-checkout-double-slash
+    bash: "rm -rf /Users/someone/cpp//claude"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-cp-package-in-node-modules
+    bash: "rm -rf ~/cpp/claude/node_modules/cp-file"
+    expect: allow
+
+  - id: rm-rf-cp-artifact-in-m2
+    bash: "rm -rf $HOME/.m2/repository/uk/gov/cp-foo"
+    expect: allow
+
+  - id: rm-rf-cpp-module-inside-checkout
+    bash: "rm -rf ~/cpp/cpp-context-hearing/cpp-context-hearing-command"
+    expect: allow
+
+  - id: rm-rf-cache-path-then-real-checkout
+    bash: "rm -rf ~/x/node_modules/cp-a ~/code/cpp-real"
+    expect: block
+    label: rm -rf
+
+  - id: psql-local-host-positional-prod-database
+    bash: "psql -h localhost prod_reporting"
+    expect: allow
+
+  - id: mysqldump-local-host-positional-live-database
+    bash: "mysqldump -h localhost live_db"
+    expect: allow
+
+  - id: gap-rm-rf-checkout-outside-cpp-without-repo-prefix
+    bash: "rm -rf /Users/someone/work/claude"
+    expect: block
+    known_gap: "outside ~/cpp/, a checkout is recognised only by a cp- / cpp- name"
