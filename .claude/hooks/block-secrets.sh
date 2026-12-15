@@ -73,11 +73,11 @@ for p in "${patterns[@]}"; do
 done
 
 # Database URL with credentials: scheme://user:password@host. The password
-# stops at / so a port and a later @ (host:5432/db?user=a@b) are not read as
-# credentials, and a password that is a whole ${NAME} / $VAR reference is not
-# a literal secret.
-db_urls="$(grep -E -o -- '(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/@[:space:]:]+:[^@/[:space:]]+@' <<<"$text" || true)"
-if [[ -n "$db_urls" ]] && grep -E -v -- ':(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$[A-Za-z_][A-Za-z0-9_]*)@$' <<<"$db_urls" >/dev/null; then
+# may contain a /. Not credentials: a port followed by a path and a later @
+# (host:5432/db?user=a@b), and a password that is a whole ${NAME} / $VAR
+# reference.
+db_urls="$(grep -E -o -- '(postgres(ql)?|jdbc:postgresql|mysql|jdbc:mysql)://[^/@[:space:]:]+:[^@[:space:]]+@' <<<"$text" || true)"
+if [[ -n "$db_urls" ]] && grep -E -v -- '://[^/@:]+:[0-9]+[/?]|:(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$[A-Za-z_][A-Za-z0-9_]*)@$' <<<"$db_urls" >/dev/null; then
   blocked "DB connection w/ creds"
 fi
 
@@ -90,8 +90,12 @@ fi
 #      - one shell variable, all upper or all lower case: "$DB_PASSWORD";
 #      - one command substitution: "$(cat /run/secrets/pw)";
 #      - a stand-in: "<your-password>", "********", "${NAME:}", "@token@";
-#      - a key or path with no digits and at least one . / - _ separator:
-#        resetPassword: 'reset-password', INVALID_PASSWORD = "error.invalid.password";
+#      - a path with no digits ("/auth/reset-password");
+#      - in a source file (.ts, .java, .py ...) or a UI label file only: a
+#        key with no digits and at least one . / - _ separator, as in
+#        resetPassword: 'reset-password', INVALID_PASSWORD = "error.invalid.password".
+#        In config and in a prompt such a value ("correct-horse-battery") is
+#        treated as a password;
 #      - the key's own name: confirmPassword: 'confirmPassword';
 #      - a sentence of words with no digits, but only in a UI label file
 #        (under i18n / locales / translations / labels, or named
@@ -105,13 +109,20 @@ fi
 Q="['\"]"; NQ="[^'\"]"   # a quote character / anything but a quote
 VAR='\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*'
 # Stand-ins that hold no secret: <your-password>, ********, ${NAME:} (empty
-# default) and @maven.filter@ tokens.
-STANDIN='<[^<>]*>|\*+|\$\{[A-Za-z_][A-Za-z0-9_.-]*:\}|@[A-Za-z0-9_.-]+@'
+# default) and @maven.filter@ tokens. Only placeholder-like text counts:
+# letters, with no digits or symbols inside the < > or @ @.
+STANDIN='<[A-Za-z][A-Za-z _-]*>|\*+|\$\{[A-Za-z_][A-Za-z0-9_.-]*:\}|@[A-Za-z_]+([.-][A-Za-z_]+)*@'
 quoted='[A-Za-z0-9_.-]*(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
-LABEL_FILE='/(i18n|l10n|locales?|lang|translations?|labels?)/|(^|/)(messages|labels|translations|i18n|locale|lang)[^/]*\.(json|properties|ya?ml|ts|js)$'
-sentence=""
-if [[ -n "$file" ]] && grep -E -i -q -- "$LABEL_FILE" <<<"$file"; then sentence='|[A-Za-z]+([ ][A-Za-z,.!?-]+)+'; fi
-whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z]*[_./-][A-Za-z_./-]*'"$sentence"')'"$Q"'$'
+LABEL_FILE='/(i18n|l10n|locales?|lang|translations?|labels?)/|(^|/)(messages|labels|translations|i18n|locale|lang)([._-][^/]*)?\.(json|properties|ya?ml)$'
+SOURCE_FILE='\.(ts|tsx|js|jsx|mjs|cjs|java|kt|kts|groovy|scala|py|rb|go|cs|php|html|njk|feature)$'
+sentence=""; keyish=""; srcid=""
+if [[ -n "$file" ]] && grep -E -i -q -- "$LABEL_FILE" <<<"$file"; then
+  sentence='|[A-Za-z]+([ ][A-Za-z,.!?-]+)+'; keyish='|[A-Za-z]*[_./-][A-Za-z_./-]*'
+fi
+if [[ -n "$file" ]] && grep -E -i -q -- "$SOURCE_FILE" <<<"$file"; then
+  keyish='|[A-Za-z]*[_./-][A-Za-z_./-]*'; srcid='|[A-Za-z_][A-Za-z0-9_]*'
+fi
+whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|(/[A-Za-z_.-]+)+/?'"$keyish$sentence"')'"$Q"'$'
 pwd_directory='^(old)?pwd'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q"'[/~.]'
 # Drop a candidate whose value is the key's own name (awk: no backreferences in ERE).
 not_same_as_key() { awk '{ k = $0; sub(/["\047]?[ \t]*[:=].*$/, "", k); v = $0; sub(/^[^:=]*[:=][ \t]*["\047]/, "", v); sub(/["\047]$/, "", v); if (k != v) print }'; }
@@ -126,7 +137,8 @@ fi
 #    containing ; ( ) [ ] are code, not config, and are not matched.
 #    Exempt when the value is not a literal secret (a trailing comma, as in an
 #    object literal or an argument list, is allowed):
-#      - a plain identifier with no digits (`password`, `db_password`);
+#      - a plain identifier with no digits (`password`, `db_password`); in a
+#        source file, any single identifier (`password1`, `sha256_digest`);
 #      - an attribute path (`self.password`, `process.env.DB_PW`, `args.pw1`);
 #        also with TypeScript ?. and ! (`user?.password`, `form.password!`);
 #      - a generic type with no digits (`FormControl<string>`);
@@ -142,7 +154,7 @@ fi
 unquoted='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd)[[:space:]]*[:=][[:space:]]*[^'"'\""'[:space:]][^][:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*$'
 ID='[A-Za-z_][A-Za-z0-9_]*'
 KEY='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*[Pp][Aa][Ss][Ss][Ww]([Oo][Rr])?[Dd]'
-not_literal="$KEY"'[[:space:]]*[:=][[:space:]]*([A-Za-z_.]+|'"$ID"'!?(\??\.'"$ID"'!?)+|'"$ID"'(\.'"$ID"')*<[A-Za-z_.,|<>?]+>|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*(:?[-?])?\}|\$?\{\{[^{}]*\}\}|'"$STANDIN"'|https?://[^@[:space:]]+|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
+not_literal="$KEY"'[[:space:]]*[:=][[:space:]]*([A-Za-z_.]+'"$srcid"'|'"$ID"'!?(\??\.'"$ID"'!?)+|'"$ID"'(\.'"$ID"')*<[A-Za-z_.,|<>?]+>|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*(:?[-?])?\}|\$?\{\{[^{}]*\}\}|'"$STANDIN"'|https?://[^@[:space:]]+|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
 cands="$(grep -E -i -- "$unquoted" <<<"$text" || true)"
 if [[ -n "$cands" ]] && grep -E -v -- "$not_literal" <<<"$cands" >/dev/null; then
   blocked "Unquoted password in config"

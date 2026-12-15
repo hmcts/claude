@@ -1349,10 +1349,10 @@ cases:
     expect: block
     label: force-push
 
-  - id: commit-n-flag-from-substitution
+  - id: gap-commit-n-flag-from-substitution
     bash: "git commit $(echo -n) -m x"
     expect: block
-    label: git commit -n
+    known_gap: "the commit -n rule reads only the commit's own words, so a flag produced by a substitution is not seen"
 
   - id: force-push-current-branch-from-substitution
     bash: "git push --force origin $(git branch --show-current)"
@@ -1476,3 +1476,58 @@ cases:
     bash: "rm -rf /Users/someone/work/claude"
     expect: block
     known_gap: "outside ~/cpp/, a checkout is recognised only by a cp- / cpp- name"
+
+  # --- Ninth code review ---
+  - id: rm-rf-substitution-after-hash-in-echo-message
+    bash: "echo \"done # $(rm -rf ~/cpp)\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-substitution-after-hash-in-commit-message
+    bash: "git commit -m \"x # $(git push --force origin main)\""
+    expect: block
+    label: force-push
+
+  - id: commit-message-with-issue-number
+    bash: "git commit -m \"fix #123: tidy\""
+    expect: allow
+
+  - id: commit-amend-date-from-git-log-n
+    bash: "git commit --amend --no-edit --date=\"$(git log -n 1 --format=%aD)\""
+    expect: allow
+
+  - id: commit-reuse-message-from-rev-list-n
+    bash: "git commit -C \"$(git rev-list -n 1 HEAD)\""
+    expect: allow
+
+  - id: commit-files-from-substitution-with-head-n
+    bash: "git commit -m \"msg\" $(git diff --name-only | head -n 3)"
+    expect: allow
+
+  - id: commit-n-with-message-from-substitution
+    bash: "git commit -n -m \"$(cat msg.txt)\""
+    expect: block
+    label: git commit -n
+
+  - id: rm-rf-cp-named-scratch-dir-inside-checkout
+    bash: "rm -rf /Users/someone/cpp/claude/docs/cp-notes"
+    expect: allow
+
+  - id: rm-rf-contents-of-checkout-outside-cpp
+    bash: "rm -rf ~/code/cpp-context-hearing/*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-dot-gradle-inside-checkout-outside-cpp
+    bash: "rm -rf ~/code/cpp-context-hearing/.gradle"
+    expect: allow
+
+  - id: gap-rm-rf-target-held-in-variable
+    bash: "D=~/cpp; rm -rf \"$D\""
+    expect: block
+    known_gap: "a target reached through a variable assigned in the same command is not resolved"
+
+  - id: gap-rm-rf-tilde-user-home
+    bash: "rm -rf ~someone"
+    expect: block
+    known_gap: "the ~user form of a home directory is not recognised"

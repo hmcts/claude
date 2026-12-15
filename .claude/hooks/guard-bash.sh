@@ -67,10 +67,10 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
     prev = substr(t, length(t), 1)
   }
   # A quoted string has been read: keep it, or replace it if it is a message.
-  function quoted(body, kind, closed) {
+  function quoted(body, kind, closed,   hs) {
     if (!closed) confused = 1
     if (closed && !sink && (tail ~ /(^|[ \t])(-[a-zA-Z]*m|--(message|body|title|notes|description|subject|grep))(=|[ \t]+)?$/ || head ~ /^[ \t]*(echo|printf)[ \t]/)) {
-      if (kind == "d" && body ~ /\$\(|`/) { printf "\n"; norm(body); printf "\n"; reset(); put(" ") }
+      if (kind == "d" && body ~ /\$\(|`/) { printf "\n"; norm(body, 1); printf "\n"; reset(); put(" ") }
       else put("_Q_")
       return
     }
@@ -79,13 +79,17 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
     # Quotes nested in a script are removed the same way ('main' -> main).
     if (sink && body ~ /[;|&()`\n\047"]/) {
       if (kind == "d") gsub(/\\"/, "\"", body)
-      printf "\n"; norm(body); printf "\n"; reset(); put(" "); return
+      printf "\n"; norm(body, kind == "d"); printf "\n"; reset(); put(" "); return
     }
-    if (kind == "d" && body ~ /\$\(|`/) extra[++nextra] = body
+    # Such text is wrapped in \001 ... \002 so the commit -n rule can leave it out.
+    if (kind == "d" && body ~ /\$\(|`/) { extra[++nextra] = body; hs = 1 }
     gsub(/[;|&()`<>\n]/, " ", body)
+    if (hs) printf "\001"
     put(body)
+    if (hs) printf "\002"
   }
-  function norm(s,   i, n, c, d, j, k, e, q, word, strip, line, found, pend, pstrip, pq, bd) {
+  # nc: the text came from inside double quotes, where # is not a comment.
+  function norm(s, nc,   i, n, c, d, j, k, e, q, word, strip, line, found, pend, pstrip, pq, bd) {
     reset(); prev = ""; pend = ""
     i = 1; n = length(s)
     while (i <= n) {
@@ -100,7 +104,7 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
       # Inside ${ ... } a # is an operator, not a comment.
       if (c == "$" && substr(s, i + 1, 1) == "{") { bd++; put("${"); i += 2; continue }
       if (c == "}" && bd > 0) bd--
-      if (c == "#" && bd == 0 && (prev == "" || prev ~ /[ \t\n;|&()`]/)) {
+      if (c == "#" && !nc && bd == 0 && (prev == "" || prev ~ /[ \t\n;|&()`]/)) {
         while (i <= n && substr(s, i, 1) != "\n") i++
         continue
       }
@@ -165,13 +169,13 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
   }
   { all = all $0 "\n" }
   END {
-    norm(all); printf "\n"
-    for (x = 1; x <= nextra; x++) { norm(extra[x]); printf "\n" }
+    norm(all, 0); printf "\n"
+    for (x = 1; x <= nextra; x++) { norm(extra[x], 1); printf "\n" }
     exit (confused ? 3 : 0)
   }
 ' | sed -E -e 's/(^|[[:space:]])[0-9]+([<>])/\1\2/g' \
            -e 's/[<>]+&?[[:space:]]*[^[:space:];|&()`]*/ /g')" || confused=1
-view="$(tr ';|&()`' '\n\n\n\n\n\n' <<<"$pre")"
+view="$(tr -d '\001\002' <<<"$pre" | tr ';|&()`' '\n\n\n\n\n\n')"
 
 # A second view for the git rules, where an unquoted $( ) or backtick
 # substitution stays inside the command that uses it, so the parts of
@@ -187,6 +191,16 @@ flat="$(awk '{
       line = substr(line, 1, RSTART - 1) " " inner " " substr(line, RSTART + RLENGTH)
     }
     print line
+  }' <<<"$pre" | tr -d '\001\002' | tr ';|&()`' '\n\n\n\n\n\n')"
+
+# A third view for the `git commit -n` rule, holding only each command's own
+# words: the text of a substitution, quoted or not, is left out, so the -n of
+# `git commit --date="$(git log -n 1 ...)"` is not read as the commit's flag.
+bare="$(awk '{
+    line = $0
+    gsub(/\001[^\002]*\002/, " ", line)
+    while (match(line, /\$\([^()]*\)|`[^`]*`/)) line = substr(line, 1, RSTART - 1) " " substr(line, RSTART + RLENGTH)
+    print line
   }' <<<"$pre" | tr ';|&()`' '\n\n\n\n\n\n')"
 
 # Start of a command, allowing VAR=value prefixes and wrappers such as sudo.
@@ -195,6 +209,7 @@ if [[ "$confused" == 0 ]]; then
   NOT_SEARCH="${PRE}(([^[:space:]]*/)?([efrz]?grep|rg)|([^[:space:]]*/)?git[[:space:]]+grep)[[:space:]]"
   view="$(grep -E -v -- "$NOT_SEARCH" <<<"$view" || true)"
   flat="$(grep -E -v -- "$NOT_SEARCH" <<<"$flat" || true)"
+  bare="$(grep -E -v -- "$NOT_SEARCH" <<<"$bare" || true)"
 fi
 
 # Lower-cased copies for the prod/live rules, with non-prod / non-live names
@@ -223,7 +238,7 @@ has "(^|[[:space:]])--dangerously-skip-permissions$T" && block "--dangerously-sk
 # `git commit -n` is the short form of --no-verify, also inside a cluster such
 # as -nm or -an. Only flags that take no value may come before the n, so
 # -uno (--untracked-files=no) and -S<keyid> are not matched.
-grep -E -q -- "${GIT}commit([[:space:]].*)?[[:space:]]-[aeiopqsvz]*n[a-zA-Z]*$T" <<<"$view"$'\n'"$flat" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
+grep -E -q -- "${GIT}commit([[:space:]].*)?[[:space:]]-[aeiopqsvz]*n[a-zA-Z]*$T" <<<"$bare" && block "git commit -n" "-n is --no-verify; pre-commit hooks must run."
 
 # Repointing core.hooksPath skips the hooks without any --no-verify flag.
 # Only `git -c core.hooksPath=...` and `git config core.hooksPath <value>`
@@ -288,9 +303,11 @@ END="(/|/\\*|/\\.)?$T"
 TARGET="[[:space:]]((/|/\\*|/\\.)$T|(/${LAST}|${SYSDIR}|${SYSDEEP}|${HOMEDIR}(/${LAST})?|${HOMEDIR}/cpp/${LAST})${END})"
 # A repo-named directory at any depth below home, unless the path runs
 # through a dependency cache, build output or another repo-named directory
-# (node_modules/cp-file, .m2/.../cp-foo, <repo>/<cpp-module>).
+# (node_modules/cp-file, .m2/.../cp-foo, <repo>/<cpp-module>) or is already
+# inside a ~/cpp/<repo>/ checkout (~/cpp/<repo>/docs/cp-notes). The whole
+# contents of a checkout (<repo>/* , <repo>/.) are still a protected target.
 REPO_TARGET="[[:space:]]${HOMEDIR}(/${CHILD})*/${REPO}${END}"
-NOT_CHECKOUT='/(node_modules|\.m2|\.gradle|\.npm|\.cache|target|build|dist|vendor|cpp?-[^/]*)/[^[:space:]]'
+NOT_CHECKOUT='/(node_modules|\.m2|\.gradle|\.npm|\.cache|target|build|dist|vendor|cpp?-[^/]*|cpp/[^/[:space:]]+)/([^[:space:]*.]|[*.][^[:space:]])'
 rm_block() { block "rm -rf on workspace root" "Refusing destructive recursive delete of a root, home, system or workspace directory."; }
 # Repeated slashes are collapsed (~// is ~/) and spaces doubled, so each
 # target keeps its own leading space when matched one at a time.
