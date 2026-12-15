@@ -442,3 +442,18 @@ cases:
       content: "courtNumber: 101"
     expect: allow
     known_gap: "a courtroom number after a court-number label is read as a reference"
+
+  # --- Seventh code review ---
+  - id: gap-case-reference-in-brackets
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case reference: (T2024{{}}0123)"
+    expect: block
+    known_gap: "a value wrapped in brackets is not reached after the label"
+
+  - id: gap-case-reference-in-backticks
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case reference: `T2024{{}}0123`"
+    expect: block
+    known_gap: "a value wrapped in backticks is not reached after the label"

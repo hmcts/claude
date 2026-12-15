@@ -49,7 +49,7 @@ EOF
 #  5. A grep / rg command is not checked: its arguments are search terms.
 #     This is skipped if a quote was left open, which means the text was not
 #     understood.
-SINK='(^|[[:space:];&|()/`"'"'"'])((ba|z|da|k|fi|c|tc)?sh|eval|xargs|source|ssh|python[0-9.]*|perl|ruby|node|php)([[:space:];&|()<`"'"'"']|$)'
+SINK='(^|[[:space:];&|()/`"'"'"'])((ba|z|da|k|fi|c|tc|a|pw)?sh|\$\{?SHELL\}?|busybox|osascript|eval|xargs|source|ssh|python[0-9.]*|perl|ruby|node|php)([[:space:];&|()<`"'"'"']|$)'
 DOT='(^|[;&|(`])[[:space:]]*\.[[:space:]]'   # the `.` builtin, as a command
 sink=0
 grep -E -q -e "$SINK" -e "$DOT" <<<"$cmd" && sink=1
@@ -118,6 +118,8 @@ view="$(printf '%s' "$cmd" | awk -v sink="$sink" '
           j++
         }
         quoted(substr(s, i + 1, j - i - 1), (c == "\"" ? "d" : "s"), found)
+        # A # straight after a quoted string is mid-word, not a comment.
+        prev = "q"
         i = j + 1; continue
       }
       if (c == "<" && substr(s, i, 3) == "<<<") { put(" "); i += 3; continue }
@@ -227,15 +229,15 @@ grep -E -q 'az[[:space:]]+aks[[:space:]].*\b(prod|live|production)\b' <<<"$lcmd"
 # must be run somewhere in the command (also inside a loop, or behind sudo -u,
 # timeout, kubectl exec --), and prod/live must be in the host: a -h / --host
 # value (also attached, -hprod-db), the host part of a connection URL, a
-# host= setting, or PGHOST / MYSQL_HOST. A database name or URL path that
+# host= setting, or PGHOST / MYSQL_HOST (prod-db, prod01, cpp-production-db). A database name or URL path that
 # contains prod/live is not a host. A postgres / mysql URL to a prod host is
 # blocked in any command.
 DBC="(^|[[:space:]])([^[:space:]]*/)?(psql|pg_dump|pg_restore|pgcli|mysql|mysqldump|mysqlsh|mycli|mariadb)[[:space:]]"
 db_block() { block "DB connection to prod/live" "Do not connect Claude to production databases."; }
-hasl "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)([^[:space:]]*[^a-z0-9_])?(prod|live)\\b" && db_block
-hasl "${DBC}.*(://|host=)[^/?[:space:]]*\\b(prod|live)\\b"                                       && db_block
-hasl "(^|[[:space:]])(pghost|mysql_host)=[^[:space:]]*\\b(prod|live)\\b"                        && db_block
-hasl "(jdbc:(postgresql|mysql|mariadb)|postgres(ql)?|mysql|mariadb)://[^/?[:space:]]*\\b(prod|live)\\b"                 && db_block
+hasl "${DBC}(.*[[:space:]])?(-h[[:space:]]*|--host[=[:space:]]+)([^[:space:]]*[^a-z0-9_])?(production|prod|live)([^a-z]|\$)" && db_block
+hasl "${DBC}.*(://|host=)[^/?[:space:]]*\\b(production|prod|live)([^a-z]|\$)"                                       && db_block
+hasl "(^|[[:space:]])(pghost|mysql_host)=[^[:space:]]*\\b(production|prod|live)([^a-z]|\$)"                        && db_block
+hasl "(jdbc:(postgresql|mysql|mariadb)|postgres(ql)?|mysql|mariadb)://[^/?[:space:]]*\\b(production|prod|live)([^a-z]|\$)"                 && db_block
 
 # Recursive rm on a protected directory, as a whole target or as its whole
 # contents (<dir>/ , <dir>/* , <dir>/.):

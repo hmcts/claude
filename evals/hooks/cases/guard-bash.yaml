@@ -1253,3 +1253,62 @@ cases:
     bash: "kubectl config --kubeconfig x use-context aks-prod"
     expect: block
     known_gap: "an option between config and use-context is not allowed for"
+
+  # --- Seventh code review ---
+  - id: rm-rf-after-hash-following-empty-quotes
+    bash: ": \"\"#;rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-after-hash-following-quoted-space
+    bash: ": \"x \"#; git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: comment-after-quoted-string-and-space
+    bash: "echo \"x\" # rm -rf ~"
+    expect: allow
+
+  - id: rm-rf-echo-piped-to-shell-variable
+    bash: "echo \"rm -rf ~\" | $SHELL"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-echo-piped-to-quoted-shell-variable
+    bash: "echo \"rm -rf ~\" | \"${SHELL}\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-echo-piped-to-busybox-ash
+    bash: "echo \"git push -f origin main\" | busybox ash"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-echo-piped-to-pwsh
+    bash: "echo \"rm -rf ~\" | pwsh"
+    expect: block
+    label: rm -rf
+
+  - id: psql-production-host
+    bash: "psql -h cpp-production-db -U u"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-host-with-digits
+    bash: "psql -h prod01-db -U u"
+    expect: block
+    label: DB connection
+
+  - id: pghost-live-with-digit
+    bash: "PGHOST=live2.internal psql"
+    expect: block
+    label: DB connection
+
+  - id: psql-product-host
+    bash: "psql -h product-db -U u"
+    expect: allow
+
+  - id: gap-fp-rm-rf-quoted-deep-path-with-space
+    bash: "rm -rf \"/Users/me/My Documents/proj/target\""
+    expect: allow
+    known_gap: "a quoted path is split at a space, and the first part is matched as a directory inside home"

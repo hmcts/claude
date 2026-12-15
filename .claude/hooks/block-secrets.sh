@@ -80,8 +80,9 @@ done
 #      - one shell variable, all upper or all lower case: "$DB_PASSWORD";
 #      - one command substitution: "$(cat /run/secrets/pw)";
 #      - a stand-in: "<your-password>", "********", "${NAME:}", "@token@";
-#      - one identifier, dotted key or path with no digits, as in code:
+#      - a key or path with no digits and at least one . / - _ separator:
 #        resetPassword: 'reset-password', INVALID_PASSWORD = "error.invalid.password";
+#      - the key's own name: confirmPassword: 'confirmPassword';
 #      - a sentence of words with no digits, as in a UI label file:
 #        "confirmPassword": "Passwords must match";
 #      - a directory held in a key that is exactly PWD / OLDPWD / pwd:
@@ -94,9 +95,11 @@ VAR='\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*'
 # default) and @maven.filter@ tokens.
 STANDIN='<[^<>]*>|\*+|\$\{[A-Za-z_][A-Za-z0-9_.-]*:\}|@[A-Za-z0-9_.-]+@'
 quoted='[A-Za-z0-9_.-]*(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
-whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z_./-]+|[A-Za-z]+([ ][A-Za-z,.!?-]+)+)'"$Q"'$'
+whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z]*[_./-][A-Za-z_./-]*|[A-Za-z]+([ ][A-Za-z,.!?-]+)+)'"$Q"'$'
 pwd_directory='^(old)?pwd'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q"'[/~.]'
-cands="$(grep -E -i -o -- "$quoted" <<<"$text" | grep -E -i -v -- "$pwd_directory" || true)"
+# Drop a candidate whose value is the key's own name (awk: no backreferences in ERE).
+not_same_as_key() { awk '{ k = $0; sub(/["\047]?[ \t]*[:=].*$/, "", k); v = $0; sub(/^[^:=]*[:=][ \t]*["\047]/, "", v); sub(/["\047]$/, "", v); if (k != v) print }'; }
+cands="$(grep -E -i -o -- "$quoted" <<<"$text" | grep -E -i -v -- "$pwd_directory" | not_same_as_key || true)"
 if [[ -n "$cands" ]] && grep -E -v -- "$whole_reference" <<<"$cands" >/dev/null; then
   blocked "Generic password assignment"
 fi
@@ -114,13 +117,16 @@ fi
 #      - a variable reference ($DB_PASSWORD, $db_password), a ${NAME}
 #        placeholder or a {{...}} / ${{...}} template expression;
 #      - a stand-in (<your-password>, ********, ${NAME:}, @token@);
-#      - a URL path with no digits (`reset-password: /auth/reset-password`).
+#      - a URL path with no digits (`reset-password: /auth/reset-password`)
+#        or an http(s) URL with no user:password@ part;
+#      - an expansion with an empty default or a required check
+#        (`${PGPASSWORD:-}`, `${DB_PASSWORD:?}`).
 #    The exemption is anchored to the key, so a : or = inside the value
 #    cannot stand in for the separator.
 unquoted='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd)[[:space:]]*[:=][[:space:]]*[^'"'\""'[:space:]][^][:space:];()]{7,}([[:space:]]+#.*)?[[:space:]]*$'
 ID='[A-Za-z_][A-Za-z0-9_]*'
 KEY='^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_.-]*[Pp][Aa][Ss][Ss][Ww]([Oo][Rr])?[Dd]'
-not_literal="$KEY"'[[:space:]]*[:=][[:space:]]*([A-Za-z_.]+|'"$ID"'!?(\??\.'"$ID"'!?)+|'"$ID"'(\.'"$ID"')*<[A-Za-z_.,|<>?]+>|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$STANDIN"'|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
+not_literal="$KEY"'[[:space:]]*[:=][[:space:]]*([A-Za-z_.]+|'"$ID"'!?(\??\.'"$ID"'!?)+|'"$ID"'(\.'"$ID"')*<[A-Za-z_.,|<>?]+>|'"$VAR"'|\$\{[A-Za-z_][A-Za-z0-9_.-]*(:?[-?])?\}|\$?\{\{[^{}]*\}\}|'"$STANDIN"'|https?://[^@[:space:]]+|(/[A-Za-z_.{}:-]+)+/?),?([[:space:]]+#.*)?[[:space:]]*$'
 cands="$(grep -E -i -- "$unquoted" <<<"$text" || true)"
 if [[ -n "$cands" ]] && grep -E -v -- "$not_literal" <<<"$cands" >/dev/null; then
   blocked "Unquoted password in config"
