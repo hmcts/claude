@@ -1177,3 +1177,79 @@ cases:
     bash: "git commit -m \"docs: explain kubectl --context prod-aks is blocked\""
     expect: allow
     known_gap: "the kubectl and az aks rules match the whole raw command, including messages"
+
+  # --- Sixth code review ---
+  - id: psql-prod-host-attached-to-h
+    bash: "psql -hprod-db.internal -U app"
+    expect: block
+    label: DB connection
+
+  - id: mysql-live-host-attached-to-h
+    bash: "mysql -hlive-db -uroot -p"
+    expect: block
+    label: DB connection
+
+  - id: psql-quoted-connection-string-prod-host
+    bash: "psql \"host=prod-db user=app\""
+    expect: block
+    label: DB connection
+
+  - id: psql-host-containing-prod-inside-a-word
+    bash: "psql -h myprod.internal"
+    expect: allow
+
+  - id: psql-local-then-message-mentions-prod-host
+    bash: "psql -h localhost -f seed.sql && git commit -m \"docs: set host=prod-db in readme\""
+    expect: allow
+
+  - id: jdbc-url-local-host-live-database-name
+    bash: "./gradlew bootRun -Dspring.datasource.url=jdbc:postgresql://localhost:5432/orders-live"
+    expect: allow
+
+  - id: jdbc-url-prod-host
+    bash: "./gradlew bootRun -Dspring.datasource.url=jdbc:postgresql://db-prod.internal:5432/orders"
+    expect: block
+    label: DB connection
+
+  - id: find-newer-exec-rm-not-recursive
+    bash: "find /tmp -newer stamp -type f -exec rm {} \\;"
+    expect: allow
+
+  - id: find-print-exec-rm-f-not-recursive
+    bash: "find /var/log -name '*.gz' -print -exec rm -f {} +"
+    expect: allow
+
+  - id: rm-recursive-flag-after-target
+    bash: "rm ~/cpp -r"
+    expect: block
+    label: rm -rf
+
+  - id: gap-push-delete-protected-branch
+    bash: "git push origin --delete main"
+    expect: block
+    known_gap: "deleting a protected branch (--delete, -d) is not covered by the force-push rule"
+
+  - id: gap-push-empty-source-refspec
+    bash: "git push origin :main"
+    expect: block
+    known_gap: "an empty-source refspec, which deletes the branch, is not covered by the force-push rule"
+
+  - id: gap-abbreviated-no-verify
+    bash: "git commit --no-verif -m \"x\""
+    expect: block
+    known_gap: "git accepts an unambiguous prefix of a long option; only the full spelling is matched"
+
+  - id: gap-abbreviated-force
+    bash: "git push --forc origin main"
+    expect: block
+    known_gap: "git accepts an unambiguous prefix of a long option; only the full spelling is matched"
+
+  - id: gap-fp-commit-message-from-heredoc-file
+    bash: "git commit -F - <<'EOF'\nExplain why --no-verify is blocked\nEOF"
+    expect: allow
+    known_gap: "only cat / tee here-document bodies are set aside, not one read by git commit -F - or gh --body-file -"
+
+  - id: gap-kubectl-use-context-after-option
+    bash: "kubectl config --kubeconfig x use-context aks-prod"
+    expect: block
+    known_gap: "an option between config and use-context is not allowed for"

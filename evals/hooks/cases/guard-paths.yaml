@@ -282,3 +282,19 @@ cases:
       content: "replicas: 2"
     expect: block
     known_gap: "only clusters/ is protected in the Flux repo, not apps/"
+
+  # --- Sixth code review ---
+  - id: gap-kubeconfig-via-dot-dot
+    read: /Users/someone/cpp/../.kube/config
+    expect: block
+    known_gap: "paths are not normalised, so a '..' segment is not resolved"
+
+  - id: gap-kubeconfig-different-case
+    read: /Users/someone/.KUBE/config
+    expect: block
+    known_gap: "matching is case-sensitive, but the macOS file system is not"
+
+  - id: gap-kubeconfig-root-home
+    read: /var/root/.kube/config
+    expect: block
+    known_gap: "/var/root is not recognised as a home directory"

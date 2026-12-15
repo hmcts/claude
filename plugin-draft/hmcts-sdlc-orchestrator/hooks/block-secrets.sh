@@ -80,6 +80,8 @@ done
 #      - one shell variable, all upper or all lower case: "$DB_PASSWORD";
 #      - one command substitution: "$(cat /run/secrets/pw)";
 #      - a stand-in: "<your-password>", "********", "${NAME:}", "@token@";
+#      - one identifier, dotted key or path with no digits, as in code:
+#        resetPassword: 'reset-password', INVALID_PASSWORD = "error.invalid.password";
 #      - a sentence of words with no digits, as in a UI label file:
 #        "confirmPassword": "Passwords must match";
 #      - a directory held in a key that is exactly PWD / OLDPWD / pwd:
@@ -92,7 +94,7 @@ VAR='\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*'
 # default) and @maven.filter@ tokens.
 STANDIN='<[^<>]*>|\*+|\$\{[A-Za-z_][A-Za-z0-9_.-]*:\}|@[A-Za-z0-9_.-]+@'
 quoted='[A-Za-z0-9_.-]*(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
-whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z]+([ ][A-Za-z,.!?-]+)+)'"$Q"'$'
+whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z_./-]+|[A-Za-z]+([ ][A-Za-z,.!?-]+)+)'"$Q"'$'
 pwd_directory='^(old)?pwd'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q"'[/~.]'
 cands="$(grep -E -i -o -- "$quoted" <<<"$text" | grep -E -i -v -- "$pwd_directory" || true)"
 if [[ -n "$cands" ]] && grep -E -v -- "$whole_reference" <<<"$cands" >/dev/null; then
