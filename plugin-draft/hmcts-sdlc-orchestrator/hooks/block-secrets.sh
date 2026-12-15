@@ -9,6 +9,7 @@ set -euo pipefail
 
 input="$(cat)"
 event="$(jq -r '.hook_event_name // empty' <<<"$input")"
+file=""
 
 case "$event" in
   UserPromptSubmit)
@@ -17,6 +18,7 @@ case "$event" in
     ;;
   PreToolUse)
     tool="$(jq -r '.tool_name // empty' <<<"$input")"
+    file="$(jq -r '.tool_input.file_path // empty' <<<"$input")"
     case "$tool" in
       Write)  text="$(jq -r '.tool_input.content // empty'    <<<"$input")"; where="Write content" ;;
       Edit)   text="$(jq -r '.tool_input.new_string // empty' <<<"$input")"; where="Edit new_string" ;;
@@ -83,8 +85,11 @@ done
 #      - a key or path with no digits and at least one . / - _ separator:
 #        resetPassword: 'reset-password', INVALID_PASSWORD = "error.invalid.password";
 #      - the key's own name: confirmPassword: 'confirmPassword';
-#      - a sentence of words with no digits, as in a UI label file:
-#        "confirmPassword": "Passwords must match";
+#      - a sentence of words with no digits, but only in a UI label file
+#        (under i18n / locales / translations / assets / labels, or named
+#        messages* / labels* / translations*): "confirmPassword": "Passwords
+#        must match". Anywhere else, and in a prompt, a quoted run of plain
+#        words is treated as a passphrase and blocked;
 #      - a directory held in a key that is exactly PWD / OLDPWD / pwd:
 #        PWD="/usr/local/app", "pwd": "~/x" (db_pwd and adminPwd are not exempt).
 #    A secret that starts with $ or {, sits beside a placeholder
@@ -95,7 +100,10 @@ VAR='\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*'
 # default) and @maven.filter@ tokens.
 STANDIN='<[^<>]*>|\*+|\$\{[A-Za-z_][A-Za-z0-9_.-]*:\}|@[A-Za-z0-9_.-]+@'
 quoted='[A-Za-z0-9_.-]*(password|passwd|pwd)'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q$NQ"'{8,}'"$Q"
-whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z]*[_./-][A-Za-z_./-]*|[A-Za-z]+([ ][A-Za-z,.!?-]+)+)'"$Q"'$'
+LABEL_FILE='/(i18n|l10n|locales?|lang|translations?|assets|labels?)/|(^|/)(messages|labels|translations|i18n|locale|lang)[^/]*\.(json|properties|ya?ml|ts|js)$'
+sentence=""
+if [[ -n "$file" ]] && grep -E -i -q -- "$LABEL_FILE" <<<"$file"; then sentence='|[A-Za-z]+([ ][A-Za-z,.!?-]+)+'; fi
+whole_reference='[:=][[:space:]]*'"$Q"'(\$\{[A-Za-z_][A-Za-z0-9_.-]*\}|\$?\{\{[^{}]*\}\}|'"$VAR"'|'"$STANDIN"'|\$\('"$NQ"'*\)|[A-Za-z]*[_./-][A-Za-z_./-]*'"$sentence"')'"$Q"'$'
 pwd_directory='^(old)?pwd'"$Q"'?[[:space:]]*[:=][[:space:]]*'"$Q"'[/~.]'
 # Drop a candidate whose value is the key's own name (awk: no backreferences in ERE).
 not_same_as_key() { awk '{ k = $0; sub(/["\047]?[ \t]*[:=].*$/, "", k); v = $0; sub(/^[^:=]*[:=][ \t]*["\047]/, "", v); sub(/["\047]$/, "", v); if (k != v) print }'; }
