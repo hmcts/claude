@@ -1678,3 +1678,108 @@ cases:
   - id: rm-rf-home-alternate-expansion
     bash: rm -rf "${HOME:+scratch}/cpp"
     expect: allow
+
+  # --- Tenth code review, second pass: force-push spellings main blocks ---
+  - id: force-push-branch-is-expansion-default
+    bash: git push -f origin ${GIT_BRANCH:-main}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-quoted-expansion-default
+    bash: git push --force origin "${BRANCH:-main}"
+    expect: block
+    label: force-push
+
+  - id: force-push-release-branch-is-expansion-default
+    bash: git push --force origin ${B:-release/26.08}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-assigned-default
+    bash: git push --force origin HEAD:${B:=main}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-positional-default
+    bash: git push --force origin ${1:-main}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-nested-expansion-default
+    bash: git push --force origin ${B:-${C:-main}}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-in-ansi-c-string
+    bash: git push --force origin $'main'
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-in-locale-string
+    bash: git push --force origin $"main"
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-part-in-ansi-c-string
+    bash: git push --force origin ma$'in'
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-in-brace-list
+    bash: git push --force origin {main,x}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-held-in-variable
+    bash: B=main; git push --force origin $B
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-held-in-exported-variable
+    bash: export BRANCH=main && git push --force origin "${BRANCH}"
+    expect: block
+    label: force-push
+
+  - id: force-push-release-branch-held-in-variable
+    bash: TARGET=release/26.08 && git push -f origin HEAD:$TARGET
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-in-ansi-c-string
+    bash: rm -rf $'/Users/someone'
+    expect: block
+    label: rm -rf
+
+  - id: force-push-feature-branch-is-expansion-default
+    bash: git push --force origin ${B:-feature/main-menu}
+    expect: allow
+
+  - id: force-push-feature-branch-with-expansion-suffix
+    bash: git push --force origin feature/${B:-main}
+    expect: allow
+
+  - id: force-push-feature-branch-held-in-variable
+    bash: BRANCH=feature/x; git push --force origin $BRANCH
+    expect: allow
+
+  - id: force-push-unassigned-variable-named-main
+    bash: git push --force origin $main
+    expect: allow
+
+  - id: force-push-feature-with-lease-on-main-ref
+    bash: git push --force-with-lease=main:abc123 origin feature/x
+    expect: allow
+
+  - id: push-variable-holding-main-without-force
+    bash: B=main; git push origin $B
+    expect: allow
+
+  - id: gap-force-push-branch-in-ansi-c-escape
+    bash: git push --force origin $'\x6dain'
+    expect: block
+    known_gap: "escape sequences inside an ANSI-C string are not decoded"
+
+  - id: gap-force-push-branch-held-in-variable-set-elsewhere
+    bash: git push --force origin $BRANCH
+    expect: block
+    known_gap: "a variable set outside the command cannot be resolved; only an assignment in the same command is read"

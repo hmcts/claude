@@ -106,6 +106,17 @@ pre="$(printf '%s' "$cmd" | awk -v sink="$sink" '
         else if (d != "\n") { put(c d); prev = "x" }
         i += 2; continue
       }
+      # The $ of an ANSI-C or locale string is not part of the word: the
+      # string is read like any other quoted text, so a $ then quoted main
+      # is main. An escaped \$ and the second $ of $$ are not such a $.
+      if (c == "$" && substr(s, i + 1, 1) ~ /["\047]/) {
+        m = 0; k = i - 1
+        while (k >= 1 && substr(s, k, 1) == "$") { m++; k-- }
+        e = 0
+        while (k >= 1 && substr(s, k, 1) == "\\") { e++; k-- }
+        if (e % 2) m--
+        if (m % 2 == 0) { i++; continue }
+      }
       # Inside ${ ... } a # is an operator, not a comment.
       if (c == "$" && substr(s, i + 1, 1) == "{") { bd++; put("${"); i += 2; continue }
       if (c == "}" && bd > 0) bd--
@@ -282,10 +293,35 @@ hasi "${GITCMD}(.*[[:space:]])?(-c[[:space:]]+core\\.hookspath=|config[[:space:]
 # Force-push to protected branches: --force, --force-with-lease, -f (alone or
 # in a cluster such as -fu), or a +refspec - all within the same `git push`.
 # The branch must be a whole ref (main, HEAD:main, +main, refs/heads/main),
-# so feature branches such as feature/main-menu are not caught.
-if grep -E -- "${GIT}push$T" <<<"$view"$'\n'"$flat" \
+# so feature branches such as feature/main-menu are not caught. A branch may
+# also be the default of an expansion (${BRANCH:-main}, HEAD:${B:=main}) or an
+# alternative of a brace list ({main,x}): the default is read in place of the
+# expansion, and each alternative as a word of its own. A variable given a
+# protected branch in the same command (B=main; git push -f origin $B) is read
+# as that branch. Any other variable ($BRANCH, $main) names no branch.
+PROTECTED='(main|master|develop|release/[A-Za-z0-9._/-]+)'
+held="$(grep -E -o -- "(^|[[:space:]])[A-Za-z_][A-Za-z0-9_]*=(refs/heads/)?${PROTECTED}$T" <<<"$view" | sed -E -e 's/^[[:space:]]*//' -e 's/=.*//' | sort -u | tr '\n' ' ' || true)"
+branches() { awk -v held="$held" '{
+    line = $0
+    n = split(held, name, " ")
+    for (v = 1; v <= n; v++) {
+      gsub("\\$\\{" name[v] "\\}", "main", line)
+      while (match(line, "\\$" name[v] "([^A-Za-z0-9_]|$)")) line = substr(line, 1, RSTART - 1) "main" substr(line, RSTART + length(name[v]) + 1)
+    }
+    while (match(line, /\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*]):?[-=+][^{}]*\}/)) {
+      inner = substr(line, RSTART, RLENGTH)
+      sub(/^\$\{[^:=+-]+:?[-=+]/, "", inner); sub(/\}$/, "", inner)
+      line = substr(line, 1, RSTART - 1) inner substr(line, RSTART + RLENGTH)
+    }
+    while (match(line, /\{[^{}[:space:]]*,[^{}[:space:]]*\}/)) {
+      inner = substr(line, RSTART, RLENGTH); gsub(/[{},]/, " ", inner)
+      line = substr(line, 1, RSTART - 1) inner substr(line, RSTART + RLENGTH)
+    }
+    print line
+  }'; }
+if grep -E -- "${GIT}push$T" <<<"$view"$'\n'"$flat" | branches \
    | grep -E -- "(--force(-with-lease[^[:space:]]*)?$T|[[:space:]]-[a-zA-Z]*f[a-zA-Z]*$T|[[:space:]]\\+[^[:space:]]+)" \
-   | grep -E -- "(^|[[:space:]:+]|refs/heads/)(main|master|develop|release/[A-Za-z0-9._/-]+)$T" >/dev/null; then
+   | grep -E -- "(^|[[:space:]:+]|refs/heads/)${PROTECTED}$T" >/dev/null; then
   block "git force-push to protected branch" "Force-pushing main/master/develop/release branches is not allowed."
 fi
 
