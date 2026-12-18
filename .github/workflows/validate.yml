@@ -44,3 +44,13 @@ jobs:
 
       - name: Plugin mirror drift
         run: python evals/drift/check_plugin_mirror.py
+
+      # The marketplace copy needs its shorthand paths rewritten at sync time.
+      # Check the rewrite still covers every reference and can be undone.
+      - name: Plugin path rewrite
+        run: |
+          cp -R plugin-draft/hmcts-sdlc-orchestrator "$RUNNER_TEMP/plugin"
+          python scripts/rewrite_plugin_paths.py "$RUNNER_TEMP/plugin"
+          python scripts/rewrite_plugin_paths.py "$RUNNER_TEMP/plugin" --check
+          python scripts/rewrite_plugin_paths.py "$RUNNER_TEMP/plugin" --reverse
+          diff -r plugin-draft/hmcts-sdlc-orchestrator "$RUNNER_TEMP/plugin"

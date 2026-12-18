@@ -71,6 +71,33 @@ gh pr create --base main --fill
    resolve under the plugin root — verified in step 4.
 5. **Version**: Starts at `0.1.0`. Bump per the marketplace's semver convention.
 
+## Updating the plugin already in the marketplace
+
+The marketplace copy has changes of its own (for example the
+`export-design-artifact` skill), so do not `cp -R` over it. Merge instead, and
+rewrite the shorthand paths as the last step:
+
+```bash
+SRC=/path/to/hmcts/claude
+DEST=/path/to/agentic-plugins-marketplace/plugins/agents/hmcts-sdlc-orchestrator
+
+# 1. Put the marketplace copy back to shorthand paths, so it compares cleanly.
+python "$SRC/scripts/rewrite_plugin_paths.py" "$DEST" --reverse
+
+# 2. Merge "$SRC/plugin-draft/hmcts-sdlc-orchestrator" into "$DEST", keeping
+#    marketplace-only files and edits. Bump the version in plugin.json and in
+#    the marketplace's .claude-plugin/marketplace.json.
+
+# 3. Make the paths resolve from the installed plugin, then confirm.
+python "$SRC/scripts/rewrite_plugin_paths.py" "$DEST"
+python "$SRC/scripts/rewrite_plugin_paths.py" "$DEST" --check
+```
+
+Step 3 matters: agents and skills here write `context/…` and `skills/…`, which
+resolve under `.claude/` in this repo but nowhere in an installed plugin. The
+script prefixes them with `${CLAUDE_PLUGIN_ROOT}`. Never add that prefix in
+`.claude/` or `plugin-draft/`.
+
 ## Keeping plugin-draft in sync with `.claude/`
 
 The agents/skills/commands/context/hooks/CLAUDE.md inside

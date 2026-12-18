@@ -48,3 +48,23 @@ CI fetches `main` of `hmcts/agentic-plugins-marketplace`. If a single logical
 change adds a plugin to the marketplace and enables it here simultaneously,
 **land the marketplace PR first** or this repo's CI will fail on the
 `enabledPlugins` check.
+
+## `rewrite_plugin_paths.py`
+
+Agents and skills refer to shared files by shorthand (`context/tech-stack.md`,
+`skills/review-checklist.md`). That resolves under `.claude/` here, but an
+installed plugin has no way to find them. This script prefixes each shorthand
+path with `${CLAUDE_PLUGIN_ROOT}`, which Claude Code replaces with the plugin's
+install directory. Run it on the **marketplace copy only**, as the last step of
+a sync:
+
+```bash
+python scripts/rewrite_plugin_paths.py <marketplace>/plugins/agents/hmcts-sdlc-orchestrator
+python scripts/rewrite_plugin_paths.py <same path> --check     # exit 1 if any remain
+python scripts/rewrite_plugin_paths.py <same path> --reverse   # back to shorthand, before a merge
+```
+
+It only touches `agents/`, `skills/` and `commands/`, only paths that exist in
+the plugin, and is safe to repeat. CI runs it against a copy of `plugin-draft/`
+to check it still covers every reference. See `plugin-draft/PR_STEPS.md` for
+the full sync.
