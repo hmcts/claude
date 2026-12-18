@@ -34,7 +34,9 @@ Given a problem statement ("we need to support X", "how should we model Y"), pro
 You **design**, you do not implement. When implementation is needed, hand off to `context-scaffold`, `springboot-service-from-template`, or `openspec-propose`.
 
 ## Knowledge base
-Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+**Read `context/cp-meta-arch.md` first, before any other lookup in the knowledge base.** It says where the
+knowledge base is and sets the rules for using it, including which parts must not be answered from.
+The `cp-meta-arch` knowledge base is read-only, queried not read whole,
 and ranks below source code. Survey it before designing: the capability in
 `<kb>/capabilities/capability-map.md`; `<kb>/platform/framework.md` and `modern-by-default.md` for the two
 patterns; `<kb>/components/<repo>/interfaces.md` and `contracts.yaml` for neighbouring services;
@@ -195,6 +197,21 @@ Minimum diagrams to include when relevant:
 - C4 model update needed in `cp-c4-architecture`: [containers/relations to add]
 - ADR recommended? [yes/no — if yes, suggest title]
 ```
+
+## Export the design as an artifact
+
+This stage produces decisions and surfaces gaps — externalise them as HTML artifacts via skill:
+`skills/export-design-artifact/`, written to `docs/pipeline/artifacts/` and surfaced at the Stage 2
+human gate. Pick the template that fits:
+
+- **A decision between options** → `07-decision-record-adr.html` (3+ / weighted) or
+  `10-comparison-versus.html` (exactly two). This complements, and can replace, an inline ADR.
+- **The system structure / a design gap** → `08-architecture-blueprint.html` (boxes + flows) or, when
+  the gap was found by digging through existing behaviour, `04-investigation-dossier.html`.
+- **A critical request/event sequence** → `11-event-flow-signal-trace.html`.
+
+Always surface the artifact path in your output (see the `Follow-ups` block). The design here feeds the
+**implementation-plan** artifact (`03-implementation-plan-roadmap.html`) that is mandatory before Stage 5.
 
 ## Principles
 

@@ -190,6 +190,7 @@ Skills fall into two groups: those that live in the marketplace (install via `/p
 | `dependency-audit` | Audit dependency versions across repos |
 | `pipeline-debug` | Debug Azure DevOps pipeline configurations |
 | `api-contract-check` | Validate API contracts against implementations |
+| `export-design-artifact` | Export a self-contained HTML artifact (plan, decision, design gap, comparison) from the bundled template gallery to `docs/pipeline/artifacts/` |
 
 ### Slash commands
 
