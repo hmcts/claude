@@ -1,0 +1,563 @@
+# Evals for .claude/hooks/block-pii.sh
+# `expect` is the DESIRED outcome. `known_gap` marks cases the hook does not
+# meet yet. `{{}}` splits PII-shaped values and is removed at run time.
+# All values are synthetic.
+hook: block-pii.sh
+cases:
+  # --- Should block -----------------------------------------------------------
+  - id: urn-in-prompt
+    prompt: "case 01AA{{}}1234567 is listed tomorrow"
+    expect: block
+    label: URN (CJS)
+
+  - id: nino-in-prompt
+    prompt: "the suspect NINO is AB{{}}123456C"
+    expect: block
+    label: NINO
+
+  - id: labelled-dob-slash
+    prompt: "DO{{}}B: 01/02/1990"
+    expect: block
+    label: DOB w/ label
+
+  - id: labelled-dob-iso
+    prompt: "date of bi{{}}rth 1990-02-01"
+    expect: block
+    label: DOB w/ label
+
+  - id: passport-number
+    prompt: "pass{{}}port 123456789 was seized"
+    expect: block
+    label: UK passport hint
+
+  - id: defendant-name-label
+    write:
+      file_path: /repo/src/test/resources/fixtures/case.txt
+      content: "defendant na{{}}me: Jane Example"
+    expect: block
+    label: Defendant block
+
+  - id: witness-surname-label
+    prompt: "witness sur{{}}name = Example"
+    expect: block
+    label: Defendant block
+
+  - id: case-ref-label
+    prompt: "case re{{}}f: T20267001"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-label
+    edit:
+      file_path: /repo/docs/pipeline/requirements.md
+      old_string: "TBC"
+      new_string: "court refer{{}}ence = T20267001"
+    expect: block
+    label: Court reference label
+
+  - id: capitalised-defendant-name
+    prompt: "Defendant Na{{}}me: Jane Example"
+    expect: block
+    label: Defendant block
+
+  - id: capitalised-date-of-birth
+    prompt: "Date of Bi{{}}rth: 01/02/1990"
+    expect: block
+    label: DOB w/ label
+
+  - id: lowercase-dob
+    prompt: "do{{}}b: 01/02/1990"
+    expect: block
+    label: DOB w/ label
+
+  - id: capitalised-case-ref
+    prompt: "Case Re{{}}f: T20267001"
+    expect: block
+    label: Court reference label
+
+  - id: spaced-nino
+    prompt: "NI number AB 12 34 56 C"
+    expect: block
+    label: NINO
+
+  - id: snake-case-dob-in-fixture
+    write:
+      file_path: /repo/src/test/resources/fixtures/person.yaml
+      content: "date_of_bi{{}}rth: 1990-02-01"
+    expect: block
+    label: DOB w/ label
+
+  - id: defendant-label-tab-separated
+    prompt: "defendant\tna{{}}me: A. Example"
+    expect: block
+    label: Defendant block
+
+  - id: court-reference-label-tab-separated
+    prompt: "case\tnum{{}}ber: 12345"
+    expect: block
+    label: Court reference label
+
+  - id: witness-label-double-space
+    prompt: "Witness  Sur{{}}name = Example"
+    expect: block
+    label: Defendant block
+
+  - id: court-reference-snake-case-key
+    write:
+      file_path: /repo/fixtures/case.yaml
+      content: "ca{{}}se_number: 12345"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-dotted-key
+    write:
+      file_path: /repo/fixtures/case.properties
+      content: "ca{{}}se.reference: T20257001"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-no-separator
+    prompt: "ca{{}}seref: 12345"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-underscore-equals
+    prompt: "cou{{}}rt_ref=AB123456"
+    expect: block
+    label: Court reference label
+
+  - id: court-reference-quoted-value
+    write:
+      file_path: /repo/fixtures/case.json
+      content: "\"ca{{}}seNumber\": \"12345\""
+    expect: block
+    label: Court reference label
+
+  # --- Should allow (false-positive guards) -----------------------------------
+  - id: prose-mentioning-defendant
+    prompt: "When the defendant attends the hearing the clerk updates the status."
+    expect: allow
+
+  - id: java-field-names
+    write:
+      file_path: /repo/src/main/java/uk/gov/moj/cpp/hearing/Defendant.java
+      content: "this.defendantName = request.getDefendantName();\nthis.caseReference = request.getCaseReference();"
+    expect: allow
+
+  - id: unlabelled-date
+    prompt: "The hearing is on 2026-03-01 at 10:00."
+    expect: allow
+
+  - id: sql-case-number-column
+    write:
+      file_path: /repo/src/main/resources/sql/find-hearing.sql
+      content: "SELECT * FROM hearing WHERE case_num{{}}ber = ?"
+    expect: allow
+
+  - id: read-tool-ignored
+    read: /repo/fixtures/01AA{{}}1234567.json
+    expect: allow
+
+  - id: disable-override
+    prompt: "the suspect NINO is AB{{}}123456C"
+    env:
+      CPP_HOOKS_DISABLE: "1"
+    expect: allow
+
+  - id: witness-name-form-template
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "Witness name: required field"
+    expect: allow
+
+  - id: court-number-courtroom
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "Court number: 3"
+    expect: allow
+
+  - id: case-reference-table-row
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "| Case reference: | free text |"
+    expect: allow
+
+  - id: case-number-sql-placeholder
+    write:
+      file_path: /repo/src/Query.java
+      content: "ca{{}}se_number = ?"
+    expect: allow
+
+  - id: case-number-identifier-assignment
+    write:
+      file_path: /repo/src/Case.java
+      content: "this.caseNumber = caseNumber;"
+    expect: allow
+
+  - id: defendant-name-template-placeholder
+    write:
+      file_path: /repo/templates/letter.html
+      content: "Defendant name: {{ defendantName }}"
+    expect: allow
+
+  # --- Known gaps -------------------------------------------------------------
+  # Desired behaviour the hook does not meet yet. Reported, but does not fail CI.
+  # When a hook change closes one, the run fails until `known_gap` is removed.
+  - id: gap-nino-lowercase
+    prompt: "nino on file is ab{{}}123456c"
+    expect: block
+    known_gap: "NINO pattern is upper-case only"
+
+  - id: gap-nino-hyphenated
+    prompt: "NINO AB-12-34{{}}-56-C"
+    expect: block
+    known_gap: "NINO pattern allows spaces but not hyphens between groups"
+
+  - id: gap-nino-double-spaced
+    prompt: "NINO AB  12 34{{}} 56 C"
+    expect: block
+    known_gap: "NINO pattern allows at most one space between groups"
+
+  - id: gap-urn-lowercase
+    prompt: "case 01aa{{}}1234567 is listed tomorrow"
+    expect: block
+    known_gap: "URN pattern is upper-case only"
+
+  - id: gap-urn-spaced
+    prompt: "urn 01AA {{}}1234567"
+    expect: block
+    known_gap: "URN pattern does not allow a space after the force and unit code"
+
+  - id: gap-passport-no-label
+    prompt: "Pass{{}}port No: 123456789"
+    expect: block
+    known_gap: "only 5 non-alphanumeric characters are allowed between the word and the number, so 'No:' breaks the match"
+
+  - id: gap-passport-number-is
+    prompt: "pass{{}}port number is 123456789"
+    expect: block
+    known_gap: "words between 'passport' and the number are not allowed"
+
+  - id: gap-defendant-label-without-name
+    prompt: "Defen{{}}dant: A. Example"
+    expect: block
+    known_gap: "the label must include 'name' or 'surname'"
+
+  - id: gap-defendant-full-name-label
+    prompt: "Defen{{}}dant full name: A. Example"
+    expect: block
+    known_gap: "no word is allowed between the role and 'name'"
+
+  - id: gap-defendant-possessive-label
+    prompt: "Defen{{}}dant's name: A. Example"
+    expect: block
+    known_gap: "possessive form of the role is not matched"
+
+  - id: gap-case-no-label
+    prompt: "ca{{}}se no: 12345"
+    expect: block
+    known_gap: "'no' is not accepted as a short form of 'number'"
+
+  - id: gap-case-number-dash
+    prompt: "Ca{{}}se Number - 12345"
+    expect: block
+    known_gap: "label must be followed by ':' or '='"
+
+  - id: gap-dob-dotted-abbreviation
+    prompt: "d.o{{}}.b. 01/02/1990"
+    expect: block
+    known_gap: "dotted abbreviation is not matched"
+
+  - id: gap-dob-month-name
+    prompt: "DO{{}}B 1 Feb 1990"
+    expect: block
+    known_gap: "only numeric dates are matched"
+
+  - id: gap-dob-camelcase-quoted
+    prompt: "dateOfBi{{}}rth: \"1990-02-01\""
+    expect: block
+    known_gap: "camelCase key with no separators is not matched"
+
+  - id: gap-born-label
+    prompt: "bo{{}}rn 01/02/1990"
+    expect: block
+    known_gap: "'born' is not a recognised date-of-birth label"
+
+  - id: defendant-name-lowercase-value
+    prompt: "defen{{}}dant name: john example"
+    expect: block
+    label: Defendant block
+
+  - id: gap-court-reference-short-value
+    prompt: "ca{{}}se number: 12"
+    expect: block
+    known_gap: "the value must contain at least three digits"
+
+  # --- Second code review: 'case' that is not a court case ---
+  - id: edge-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "edge case number: 404"
+    expect: allow
+
+  - id: use-case-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "use case reference: section-100"
+    expect: allow
+
+  - id: switch-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "switch-case number: 100"
+    expect: allow
+
+  - id: case-ref-version-value
+    write:
+      file_path: /repo/docs/notes.md
+      content: "case_ref: v1.2.3"
+    expect: allow
+
+  - id: case-number-after-article
+    write:
+      file_path: /repo/docs/notes.md
+      content: "the case number: 12{{}}345"
+    expect: block
+    label: Court reference
+
+  - id: case-ref-after-edge-case-phrase
+    write:
+      file_path: /repo/docs/notes.md
+      content: "edge case number: 404 and case ref: 99{{}}123"
+    expect: block
+    label: Court reference
+
+  # --- Third code review ---
+  - id: case-number-hash-prefix
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case number: #2024{{}}0123"
+    expect: block
+    label: Court reference
+
+  - id: case-reference-letter-prefix
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case reference: T 2024{{}}0123"
+    expect: block
+    label: Court reference
+
+  - id: case-number-markdown-bold
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case number: **T2024{{}}0123**"
+    expect: block
+    label: Court reference
+
+  - id: defendant-name-markdown-bold
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Defendant name: **John Sm{{}}ith**"
+    expect: block
+    label: Defendant block
+
+  - id: defendant-name-json-key
+    write:
+      file_path: /repo/docs/notes.md
+      content: "{\"defendant name\": \"John Sm{{}}ith\"}"
+    expect: block
+    label: Defendant block
+
+  # --- Fourth code review ---
+  - id: camel-prefixed-case-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "prosecutionCaseReference: \"TFL12{{}}34567\""
+    expect: block
+    label: Court reference
+
+  - id: snake-prefixed-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "my_case_number = 2024{{}}0123"
+    expect: block
+    label: Court reference
+
+  - id: camel-test-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "testCaseNumber = 1234"
+    expect: allow
+
+  - id: snake-test-case-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "test_case_number = 1234"
+    expect: allow
+
+  - id: staircase-number
+    write:
+      file_path: /repo/docs/notes.md
+      content: "staircase number: 1234"
+    expect: allow
+
+  - id: use-case-ref-camel
+    write:
+      file_path: /repo/docs/notes.md
+      content: "useCaseRef: 1001"
+    expect: allow
+
+  - id: gap-case-reference-value-on-next-line
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case Reference:\n2024{{}}0123"
+    expect: block
+    known_gap: "the value must be on the same line as the label"
+
+  # --- Fifth code review ---
+  - id: name-label-with-capitalised-form-text
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Witness name: Required field"
+    expect: allow
+
+  - id: second-name-label-on-a-line
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Witness name: n/a, Defendant name: Te{{}}st Per{{}}son"
+    expect: block
+    label: Defendant block
+
+  - id: gap-fp-case-ref-holding-a-uuid
+    write:
+      file_path: /repo/docs/notes.md
+      content: "caseRef: 3fa85f64-5717-4562-b3fc-2c96{{}}3f66afa6"
+    expect: allow
+    known_gap: "a UUID after a case-reference label is read as a reference"
+
+  - id: gap-fp-court-number-is-a-room
+    write:
+      file_path: /repo/docs/notes.md
+      content: "courtNumber: 101"
+    expect: allow
+    known_gap: "a courtroom number after a court-number label is read as a reference"
+
+  # --- Seventh code review ---
+  - id: gap-case-reference-in-brackets
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case reference: (T2024{{}}0123)"
+    expect: block
+    known_gap: "a value wrapped in brackets is not reached after the label"
+
+  - id: gap-case-reference-in-backticks
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Case reference: `T2024{{}}0123`"
+    expect: block
+    known_gap: "a value wrapped in backticks is not reached after the label"
+
+  # --- Merge blocker: lower-case name after a name label ---
+  - id: witness-name-lowercase-in-prompt
+    prompt: "the wit{{}}ness name: jane exa{{}}mple gave a statement"
+    expect: block
+    label: Defendant block
+
+  - id: victim-surname-lowercase-quoted
+    write:
+      file_path: /repo/docs/notes.md
+      content: "vic{{}}tim surname = 'exa{{}}mple'"
+    expect: block
+    label: Defendant block
+
+  - id: name-label-form-text-lowercase-words
+    write:
+      file_path: /repo/docs/form.md
+      content: "Defendant name: optional\nWitness name: tbc\nVictim name: n/a\nWitness surname: free text\nDefendant surname: string, max 100 characters"
+    expect: allow
+
+  - id: name-label-field-description
+    write:
+      file_path: /repo/docs/api.md
+      content: "defendant name: the name as recorded on the charge sheet"
+    expect: allow
+
+  # --- Eighth code review ---
+  - id: name-starting-with-form-word-max
+    prompt: "Defendant name: Max Po{{}}wer"
+    expect: block
+    label: Defendant block
+
+  - id: name-starting-with-form-word-na
+    prompt: "Defendant name: Na L{{}}i"
+    expect: block
+    label: Defendant block
+
+  - id: name-label-max-length-form-text
+    write:
+      file_path: /repo/docs/form.md
+      content: "Witness name: max length 50"
+    expect: allow
+
+  - id: gap-lowercase-name-starting-with-form-word
+    prompt: "defendant name: max po{{}}wer"
+    expect: block
+    known_gap: "a lower-case value whose first word is a form word (max, min, free, na) is read as form text"
+
+  - id: gap-fp-prose-after-name-label
+    write:
+      file_path: /repo/docs/pipeline/requirements.md
+      content: "Defendant name: displayed in the header"
+    expect: allow
+    known_gap: "any word after a name label counts as a value unless it is on the form-text list"
+
+  - id: gap-case-reference-number-label
+    prompt: "Case reference number: T2024{{}}0123"
+    expect: block
+    known_gap: "ref / reference / number must come straight before the separator, so 'reference number' is not matched"
+
+  - id: gap-name-in-snake-case-key
+    prompt: "defendant_name: John Sm{{}}ith"
+    expect: block
+    known_gap: "snake_case and camelCase name keys are not matched, so identifiers in code stay writable"
+
+  - id: gap-name-in-camel-case-json-key
+    prompt: "\"defendantName\": \"John Sm{{}}ith\""
+    expect: block
+    known_gap: "snake_case and camelCase name keys are not matched, so identifiers in code stay writable"
+
+  # --- Tenth code review ---
+  - id: lower-court-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "Lower court reference: T2024{{}}0123"
+    expect: block
+    label: Court reference label
+
+  - id: upper-court-number
+    prompt: "upper court number: 2024{{}}0123"
+    expect: block
+    label: Court reference label
+
+  - id: lower-case-number-still-not-a-reference
+    write:
+      file_path: /repo/docs/notes.md
+      content: "lower case number: 12345"
+    expect: allow
+
+  - id: name-label-with-title-case-not-applicable
+    write:
+      file_path: /repo/docs/form.md
+      content: "Witness name: Not Applicable"
+    expect: allow
+
+  - id: name-label-with-title-case-required-field
+    write:
+      file_path: /repo/docs/form.md
+      content: "Defendant name: Required Field"
+    expect: allow
+
+  - id: name-label-with-form-word-then-surname
+    prompt: "Witn{{}}ess name: Not Smith"
+    expect: block
+    label: Defendant block

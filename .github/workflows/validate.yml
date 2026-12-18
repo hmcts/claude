@@ -30,3 +30,9 @@ jobs:
 
       - name: Run validator
         run: python scripts/validate_claude_config.py --marketplace-path _marketplace
+
+      - name: Hook evals
+        run: python evals/hooks/run_hook_evals.py
+
+      - name: Plugin mirror drift
+        run: python evals/drift/check_plugin_mirror.py

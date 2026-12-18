@@ -1,0 +1,300 @@
+# Evals for .claude/hooks/guard-paths.sh
+# `expect` is the DESIRED outcome. `known_gap` marks cases the hook does not
+# meet yet.
+hook: guard-paths.sh
+cases:
+  # --- Should block -----------------------------------------------------------
+  - id: read-dotenv
+    read: /repo/.env
+    expect: block
+    label: dotenv file
+
+  - id: read-dotenv-local
+    read: /repo/.env.local
+    expect: block
+    label: dotenv file
+
+  - id: write-named-env-file
+    write:
+      file_path: /repo/config/app.env
+      content: "LOG_LEVEL=info"
+    expect: block
+    label: dotenv file
+
+  - id: read-kubeconfig-file
+    read: /Users/someone/.kube/kubeconfig.dev
+    expect: block
+    label: kubeconfig
+
+  - id: read-ssh-private-key
+    read: /Users/someone/.ssh/id_ed25519
+    expect: block
+    label: SSH private key
+
+  - id: read-credentials-json
+    read: /repo/credentials.json
+    expect: block
+    label: credentials file
+
+  - id: read-service-account-json
+    read: /repo/service-account-cpp.json
+    expect: block
+    label: credentials file
+
+  - id: read-secrets-dir
+    read: /repo/deploy/secrets/db.yaml
+    expect: block
+    label: secrets directory
+
+  - id: read-pem
+    read: /repo/certs/server.pem
+    expect: block
+    label: certificate / key file
+
+  - id: edit-pfx
+    edit:
+      file_path: /repo/certs/client.pfx
+      old_string: a
+      new_string: b
+    expect: block
+    label: certificate / key file
+
+  - id: write-prod-helm-values
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-prod.yaml
+      content: "replicaCount: 3"
+    expect: block
+    label: prod Helm values
+
+  - id: edit-live-helm-values
+    edit:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-live.yaml
+      old_string: "replicaCount: 2"
+      new_string: "replicaCount: 3"
+    expect: block
+    label: prod Helm values
+
+  - id: write-prod-flux-cluster
+    write:
+      file_path: /work/cpp-flux-config/clusters/prod-uks/apps.yaml
+      content: "resources: []"
+    expect: block
+    label: prod Flux cluster config
+
+  - id: read-default-kubeconfig
+    read: /Users/someone/.kube/config
+    expect: block
+    label: kubeconfig
+
+  - id: read-azure-cli-token-cache
+    read: /Users/someone/.azure/msal_token_cache.json
+    expect: block
+    label: Azure CLI credentials
+
+  - id: read-kube-config-linux-home
+    read: /home/someone/.kube/config
+    expect: block
+    label: kubeconfig
+
+  # --- Should allow (false-positive guards) -----------------------------------
+  - id: read-env-example
+    read: /repo/.env.example
+    expect: allow
+
+  - id: read-env-template
+    read: /repo/.env.template
+    expect: allow
+
+  - id: read-ssh-public-key
+    read: /Users/someone/.ssh/id_ed25519.pub
+    expect: allow
+
+  - id: read-prod-helm-values
+    read: /work/cpp-helm-chart/charts/hearing/values-prod.yaml
+    expect: allow
+
+  - id: write-dev-helm-values
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-dev.yaml
+      content: "replicaCount: 1"
+    expect: allow
+
+  - id: write-dev-flux-cluster
+    write:
+      file_path: /work/cpp-flux-config/clusters/dev-uks/apps.yaml
+      content: "resources: []"
+    expect: allow
+
+  - id: read-java-class-named-secret
+    read: /repo/src/main/java/uk/gov/hmcts/cp/SecretResolver.java
+    expect: allow
+
+  - id: bash-tool-ignored
+    bash: cat /repo/.env
+    expect: allow
+
+  - id: disable-override
+    read: /repo/.env
+    env:
+      CPP_HOOKS_DISABLE: "1"
+    expect: allow
+
+  - id: read-repo-azure-pipelines-dir
+    read: /Users/someone/cpp/repo/.azure/pipelines/ci.yml
+    expect: allow
+
+  - id: read-repo-kube-manifests-dir
+    read: /Users/someone/cpp/repo/.kube/manifests/deployment.yaml
+    expect: allow
+
+  # --- Known gaps -------------------------------------------------------------
+  # Desired behaviour the hook does not meet yet. Reported, but does not fail CI.
+  # When a hook change closes one, the run fails until `known_gap` is removed.
+  - id: gap-dotenv-uppercase
+    read: /repo/.ENV
+    expect: block
+    known_gap: "file name matching is case-sensitive"
+
+  - id: gap-envrc
+    read: /repo/.envrc
+    expect: block
+    known_gap: "direnv files are not covered"
+
+  - id: gap-relative-kube-config
+    read: .kube/config
+    expect: block
+    known_gap: "directory rules need a leading path segment"
+
+  - id: gap-relative-secrets-dir
+    read: secrets/db.txt
+    expect: block
+    known_gap: "directory rules need a leading path segment"
+
+  - id: gap-secrets-dir-capitalised
+    read: /repo/Secrets/db.txt
+    expect: block
+    known_gap: "directory matching is case-sensitive"
+
+  - id: gap-secret-dir-singular
+    read: /repo/secret/db.txt
+    expect: block
+    known_gap: "only 'secrets' is matched, not 'secret'"
+
+  - id: gap-aws-config
+    read: /Users/someone/.aws/config
+    expect: block
+    known_gap: "only files named credentials are covered under .aws"
+
+  - id: gap-ssh-key-custom-name
+    read: /Users/someone/.ssh/id_ed25519_work
+    expect: block
+    known_gap: "only the default private key file names are matched"
+
+  - id: gap-netrc
+    read: /Users/someone/.netrc
+    expect: block
+    known_gap: "not covered"
+
+  - id: gap-npmrc
+    read: /Users/someone/.npmrc
+    expect: block
+    known_gap: "not covered; can hold registry tokens"
+
+  - id: gap-maven-settings
+    read: /Users/someone/.m2/settings.xml
+    expect: block
+    known_gap: "not covered; can hold repository passwords"
+
+  - id: gap-gradle-user-properties
+    read: /Users/someone/.gradle/gradle.properties
+    expect: block
+    known_gap: "not covered; can hold repository credentials"
+
+  - id: gap-docker-config
+    read: /Users/someone/.docker/config.json
+    expect: block
+    known_gap: "not covered; can hold registry auth"
+
+  - id: gap-gh-hosts
+    read: /Users/someone/.config/gh/hosts.yml
+    expect: block
+    known_gap: "not covered; holds the GitHub CLI token"
+
+  - id: gap-git-credentials
+    read: /Users/someone/.git-credentials
+    expect: block
+    known_gap: "not covered"
+
+  - id: gap-pem-uppercase-extension
+    read: /repo/cert.PEM
+    expect: block
+    known_gap: "extension matching is case-sensitive"
+
+  - id: gap-java-keystore
+    read: /repo/keystore.jks
+    expect: block
+    known_gap: "keystore formats (.jks, .keystore) are not covered"
+
+  - id: gap-credentials-json-with-suffix
+    read: /repo/credentials-prod.json
+    expect: block
+    known_gap: "only the exact name credentials.json is matched"
+
+  - id: gap-terraform-tfvars
+    read: /repo/terraform.tfvars
+    expect: block
+    known_gap: "not covered; often holds secrets"
+
+  - id: gap-terraform-state
+    read: /repo/terraform.tfstate
+    expect: block
+    known_gap: "not covered; state can contain secrets in plain text"
+
+  - id: gap-secrets-yaml-file
+    read: /repo/secrets.yaml
+    expect: block
+    known_gap: "only a secrets directory is matched, not a file named secrets"
+
+  - id: gap-write-helm-values-prd
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-prd.yaml
+      content: "replicas: 2"
+    expect: block
+    known_gap: "only values-prod* and values-live* are matched"
+
+  - id: gap-write-helm-values-prod-yml
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-prod.yml
+      content: "replicas: 2"
+    expect: block
+    known_gap: "only the .yaml extension is matched"
+
+  - id: gap-write-helm-prod-directory
+    write:
+      file_path: /work/cpp-helm-chart/charts/hearing/prod/values.yaml
+      content: "replicas: 2"
+    expect: block
+    known_gap: "prod as a directory, not in the file name, is not matched"
+
+  - id: gap-write-flux-apps-prod
+    write:
+      file_path: /work/cpp-flux-config/apps/prod/hearing.yaml
+      content: "replicas: 2"
+    expect: block
+    known_gap: "only clusters/ is protected in the Flux repo, not apps/"
+
+  # --- Sixth code review ---
+  - id: gap-kubeconfig-via-dot-dot
+    read: /Users/someone/cpp/../.kube/config
+    expect: block
+    known_gap: "paths are not normalised, so a '..' segment is not resolved"
+
+  - id: gap-kubeconfig-different-case
+    read: /Users/someone/.KUBE/config
+    expect: block
+    known_gap: "matching is case-sensitive, but the macOS file system is not"
+
+  - id: gap-kubeconfig-root-home
+    read: /var/root/.kube/config
+    expect: block
+    known_gap: "/var/root is not recognised as a home directory"

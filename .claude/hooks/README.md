@@ -8,10 +8,10 @@ Hooks block tool calls and prompts when input matches a known-bad pattern. They 
 
 | Script | Hook events | What it blocks |
 |---|---|---|
-| `block-secrets.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | Azure Key Vault URIs, SAS/connection strings, SP secrets, JWTs, private keys, kubeconfig markers, AWS keys, GitHub PATs, Slack tokens, password assignments, DB URLs with creds. |
-| `block-pii.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | CJS URNs, NINOs, labelled DOBs, passport hints, defendant/witness/victim labels, court reference labels. |
-| `guard-bash.sh` | `PreToolUse:Bash` | `--no-verify`, `--no-gpg-sign`, `--dangerously-skip-permissions`, force-push to `main`/`master`/`develop`/`release/*`, `kubectl --context …prod…`, `az aks …prod…`, prod DB connections, `rm -rf` on workspace roots. |
-| `guard-paths.sh` | `PreToolUse:Read\|Write\|Edit` | `.env*` (allows `.env.example`/`.sample`/`.template`/`.dist`), `kubeconfig*`, SSH private keys, `credentials*.json`, `*.pem`/`*.key`/`*.pfx`/`*.p12`, paths under `secrets/`. Edits/writes to prod Helm values and prod Flux configs. |
+| `block-secrets.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | Azure Key Vault secret URLs (a bare vault endpoint is allowed, as the Key Vault starter needs it), storage keys, `SharedAccessKey` (Service Bus / Event Hubs), SAS tokens, connection strings, SP secrets, JWTs, private keys, kubeconfig markers, AWS keys, GitHub PATs (classic and fine-grained), Anthropic API keys, Atlassian API tokens, Entra client secrets, Slack tokens, password assignments (any case; quoted, or unquoted as a whole config line), DB URLs with creds. Not blocked: a value that is only a reference - a complete `${NAME}`, `{{ ... }}` or `${{ ... }}` placeholder, a `$VAR`, a `$(...)` substitution, a stand-in (`<your-password>`, `********`, `${NAME:}`, `@token@`), a quoted sentence of plain words (a UI label), or an unquoted identifier or attribute path (`self.password = password`, `password: form.password,`, `PGPASSWORD="$DB_PASSWORD"`) - and a directory in the shell's `PWD` / `OLDPWD` (other keys ending in `pwd` are checked). |
+| `block-pii.sh` | `UserPromptSubmit`, `PreToolUse:Write\|Edit` | CJS URNs, NINOs (also spaced), labelled DOBs, passport hints, defendant/witness/victim name labels followed by a value in any case (form text such as `required`, `optional`, `tbc`, `n/a`, `free text`, `Not Applicable` is exempt; every label on a line is tested), court / case reference labels (any spelling: `case number`, `my_case_number`, `caseRef`, `prosecutionCaseReference`) followed by a value with three or more digits. Labels match in any case. A label with no value - a form template, `case_number = ?` - is not blocked, nor is "edge case number" / "use case reference" (but "lower court reference" is a court reference) or a version value (`v1.2.3`). |
+| `guard-bash.sh` | `PreToolUse:Bash` | `--no-verify`, `git commit -n` (also after a `$(…)` message, or inside a `$(…)`), setting `core.hooksPath` (`git config` / `git -c`), `--no-gpg-sign`, `--dangerously-skip-permissions`, force-push (incl. `+refspec`) to `main`/`master`/`develop`/`release/*` (also as an expansion default `${BRANCH:-main}`, `$'main'`, a brace list `{main,x}`, or a variable assigned in the same command, `B=main; git push -f origin $B`), `kubectl --context …prod…` and `kubectl config use-context …prod…`, `az aks …prod…` (names containing `non-prod` / `non-live` are allowed), prod DB connections (a postgres / mysql client run anywhere in the command with a prod/live host (`prod-db`, `prod01`, `cpp-production-db`): `-h` (also attached, `-hprod-db`), `--host`, `host=`, `PGHOST`, or the host part of a connection URL; `prod` / `live` in a database name is not a host), recursive `rm` (also `/bin/rm`, `\rm`) on `/`, any top-level directory, the direct children of a system directory, anything at any depth under a system root (`/usr/local/bin`, `/etc/ssh/keys`; temp paths such as `/var/folders/…` are allowed), a home directory (also `${HOME:?}` and `${HOME:-…}`) or its direct children, a whole repo checkout under `cpp/` (`~/cpp/<repo>`), and a directory named `cpp-*` / `cp-*` at any depth below a home directory (`~/code/cpp-context-hearing`), unless the path runs through `node_modules`, `.m2`, another repo-named directory, or a project's `target` / `build` / `dist` (not one directly under home, such as `~/dist`); the last segment may be a glob (`~/cpp/cpp-*`); deeper paths such as `~/cpp/<repo>/target` or `/tmp/build` are allowed. `git` may be written with a path, a backslash or global options (`/usr/bin/git`, `\git`, `git --git-dir <dir>`). Rules match the command text itself, including text inside quotes (nested quotes too), `$(…)`, and scripts given to `sh -c` / `eval` / `python -c` or piped to a shell or interpreter (`sh`, `$SHELL`, `busybox`, `pwsh`, `osascript`, `python`, `perl`, `ruby`, `node`, `php`, the `.` builtin). Only plain messages are set aside: the quoted argument of `-m`, `--body`, `--title`, `--grep` and similar, of `echo` / `printf`, a `cat` / `tee` here-document body (unless its delimiter is unquoted and the body holds `$(…)` or backticks, which bash would run; a delimiter written with a backslash or part quotes, `E\OF`, is read as bash reads it), and `grep` / `rg` search terms - and none of these when the command names a shell or interpreter that could run them. Redirect targets (`> /dev/null`) are ignored. |
+| `guard-paths.sh` | `PreToolUse:Read\|Write\|Edit` | `.env*` (allows `.env.example`/`.sample`/`.template`/`.dist`), `kubeconfig*`, anything under `~/.kube/` or `~/.azure/` in a home directory (a repo's own `.azure/` or `.kube/` folder is allowed), SSH private keys, `credentials*.json`, `*.pem`/`*.key`/`*.pfx`/`*.p12`, paths under `secrets/`. Edits/writes to prod Helm values and prod Flux configs. |
 
 ## Mapping to Don'ts
 
@@ -40,8 +40,8 @@ The remaining Don'ts (review every line, architect sign-off on event flows, WCAG
 Run from a shell to confirm hooks block as expected:
 
 ```bash
-# Should exit 2 ("Blocked: matched pattern Azure Key Vault URI")
-echo '{"hook_event_name":"UserPromptSubmit","prompt":"my secret lives at foo.vault.azure.net"}' \
+# Should exit 2 ("Blocked: matched pattern Azure Key Vault secret URI")
+echo '{"hook_event_name":"UserPromptSubmit","prompt":"my secret lives at https://foo.vault.azure.net/secrets/db"}' \
   | ./block-secrets.sh; echo "exit=$?"
 
 # Should exit 2 (NINO match)
@@ -73,6 +73,8 @@ Set `CPP_HOOKS_DISABLE=1` in the environment to bypass for one session. Use spar
 
 ## Contributing
 
-- New patterns → add to the relevant script and update the smoke test list above.
+- New patterns → add to the relevant script, then add block **and** allow cases to
+  `evals/hooks/cases/<hook>.yaml` and run `python evals/hooks/run_hook_evals.py`.
+  CI runs the same evals on every PR.
 - Refining noisy patterns → prefer narrower regex over removing the rule.
 - Anything cross-team → propose via OpenSpec (`openspec/`) so the change is reviewed.

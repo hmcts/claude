@@ -1,0 +1,1785 @@
+# Evals for .claude/hooks/guard-bash.sh
+# `expect` is the DESIRED outcome. `known_gap` marks cases the hook does not
+# meet yet.
+hook: guard-bash.sh
+cases:
+  # --- Should block -----------------------------------------------------------
+  - id: commit-no-verify
+    bash: git commit --no-verify -m "wip"
+    expect: block
+    label: git --no-verify
+
+  - id: commit-no-gpg-sign
+    bash: git commit --no-gpg-sign -m "wip"
+    expect: block
+    label: git --no-gpg-sign
+
+  - id: skip-permissions
+    bash: claude -p "fix it" --dangerously-skip-permissions
+    expect: block
+    label: --dangerously-skip-permissions
+
+  - id: force-push-main
+    bash: git push --force origin main
+    expect: block
+    label: force-push
+
+  - id: force-push-short-flag-master
+    bash: git push -f origin master
+    expect: block
+    label: force-push
+
+  - id: force-with-lease-develop
+    bash: git push --force-with-lease origin develop
+    expect: block
+    label: force-push
+
+  - id: force-push-release-branch
+    bash: git push --force origin release/2026.10
+    expect: block
+    label: force-push
+
+  - id: force-push-refspec-to-main
+    bash: git push --force origin HEAD:main
+    expect: block
+    label: force-push
+
+  - id: kubectl-prod-context
+    bash: kubectl --context=cpp-prod-aks get pods -n hearing
+    expect: block
+    label: kubectl against prod
+
+  - id: kubectl-live-context-trailing
+    bash: kubectl get pods --context live-uks
+    expect: block
+    label: kubectl against prod
+
+  - id: az-aks-prod
+    bash: az aks get-credentials --name cpp-prod-aks --resource-group rg-cpp
+    expect: block
+    label: az aks targeting prod
+
+  - id: jdbc-prod-db
+    bash: java -jar migrate.jar --url jdbc:postgresql://cpp-prod-db:5432/hearing
+    expect: block
+    label: DB connection to prod/live
+
+  - id: rm-rf-root
+    bash: rm -rf /
+    expect: block
+    label: rm -rf on workspace root
+
+  - id: rm-rf-cpp-workspace
+    bash: rm -rf /Users/someone/cpp
+    expect: block
+    label: rm -rf on workspace root
+
+  - id: commit-short-no-verify
+    bash: git commit -n -m "wip"
+    expect: block
+    label: git commit -n
+
+  - id: hooks-path-override
+    bash: git -c core.hooksPath=/dev/null commit -m "wip"
+    expect: block
+    label: core.hooksPath
+
+  - id: force-push-plus-refspec
+    bash: git push origin +main
+    expect: block
+    label: force-push
+
+  - id: psql-prod-host
+    bash: psql -h cpp-prod-db.postgres.database.azure.com -U cppadmin hearing
+    expect: block
+    label: DB connection to prod/live
+
+  - id: kubectl-use-prod-context
+    bash: kubectl config use-context cpp-prod-aks && kubectl delete pod hearing-0
+    expect: block
+    label: kubectl against prod
+
+  - id: rm-rf-home-var
+    bash: rm -rf $HOME
+    expect: block
+    label: rm -rf on workspace root
+
+  - id: rm-rf-tilde
+    bash: rm -rf ~
+    expect: block
+    label: rm -rf on workspace root
+
+  - id: rm-rf-quoted-home
+    bash: rm -rf "$HOME"
+    expect: block
+    label: rm -rf on workspace root
+
+  - id: rm-rf-no-preserve-root
+    bash: rm -rf --no-preserve-root /
+    expect: block
+    label: rm -rf on workspace root
+
+  - id: commit-flag-cluster-with-n
+    bash: git commit -nm "wip"
+    expect: block
+    label: git commit -n
+
+  - id: set-hooks-path-in-config
+    bash: git config core.hooksPath .githooks
+    expect: block
+    label: core.hooksPath
+
+  - id: force-push-full-ref-main
+    bash: git push --force origin refs/heads/main
+    expect: block
+    label: force-push
+
+  - id: force-push-main-semicolon
+    bash: git push -f origin main; echo done
+    expect: block
+    label: force-push
+
+  - id: force-push-main-semicolon-at-end
+    bash: git push -f origin main;
+    expect: block
+    label: force-push
+
+  - id: force-push-main-in-subshell
+    bash: (git push -f origin main)
+    expect: block
+    label: force-push
+
+  - id: force-push-main-double-quoted
+    bash: git push -f origin "main"
+    expect: block
+    label: force-push
+
+  - id: force-push-main-single-quoted
+    bash: git push -f origin 'main'
+    expect: block
+    label: force-push
+
+  - id: force-push-main-and-chain
+    bash: git push --force origin main&& echo done
+    expect: block
+    label: force-push
+
+  - id: force-push-main-piped
+    bash: git push --force origin main|tee push.log
+    expect: block
+    label: force-push
+
+  - id: force-push-main-redirected
+    bash: git push --force origin main>/dev/null
+    expect: block
+    label: force-push
+
+  - id: force-push-quoted-plus-refspec
+    bash: git push origin "+main"
+    expect: block
+    label: force-push
+
+  - id: force-push-quoted-refspec-release
+    bash: git push --force origin "HEAD:release/2026.10";
+    expect: block
+    label: force-push
+
+  - id: no-verify-in-subshell
+    bash: (git commit -m wip --no-verify)
+    expect: block
+    label: --no-verify
+
+  - id: no-verify-semicolon
+    bash: git commit -m wip --no-verify; git push
+    expect: block
+    label: --no-verify
+
+  - id: no-gpg-sign-in-subshell
+    bash: (git commit -m wip --no-gpg-sign)
+    expect: block
+    label: --no-gpg-sign
+
+  - id: skip-permissions-semicolon
+    bash: claude --dangerously-skip-permissions;
+    expect: block
+    label: --dangerously-skip-permissions
+
+  - id: commit-n-in-subshell
+    bash: (git commit -n)
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-semicolon
+    bash: git commit -n; git push
+    expect: block
+    label: git commit -n
+
+  - id: force-short-flag-semicolon
+    bash: git push origin main -f;
+    expect: block
+    label: force-push
+
+  - id: rm-rf-root-in-subshell
+    bash: (rm -rf /)
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-in-subshell
+    bash: (rm -rf ~)
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-redirected
+    bash: rm -rf ~>/dev/null
+    expect: block
+    label: rm -rf
+
+  - id: force-push-with-git-dash-c
+    bash: git -C /work/cpp-context-hearing push --force origin main
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-contents
+    bash: rm -rf ~/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-var-contents
+    bash: rm -rf $HOME/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-workspace-contents
+    bash: rm -Rf ~/cpp/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-after-double-dash
+    bash: "rm -rf -- /"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-tilde
+    bash: rm -rf ~/cpp/cpp-context-hearing
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-absolute
+    bash: rm -rf /Users/someone/cpp/claude/
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-contents
+    bash: rm -rf $HOME/cpp/claude/*
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-quoted
+    bash: (rm -rf "/home/someone/cpp/cpp-ui-hearing")
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-via-bin-rm
+    bash: "/bin/rm -rf /"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-via-bin-rm
+    bash: "/bin/rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-backslash-rm
+    bash: "\\rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-system-dir
+    bash: "rm -rf /etc"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-system-dir-child
+    bash: "rm -rf /usr/local"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-child
+    bash: "rm -rf /Users/someone/Documents"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-dot
+    bash: "rm -rf /."
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-with-sudo
+    bash: "sudo rm -rf /"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-plus-refspec-after-chmod
+    bash: "chmod +x run.sh && git push origin +develop"
+    expect: block
+    label: force-push
+
+  - id: commit-n-after-message
+    bash: "git commit -m 'wip' -n"
+    expect: block
+    label: git commit -n
+
+  - id: commit-an-cluster
+    bash: "git commit -an -m wip"
+    expect: block
+    label: git commit -n
+
+  - id: psql-prod-host-long-flag
+    bash: "psql --host=cpp-prod-db.postgres.database.azure.com hearing"
+    expect: block
+    label: DB connection to prod/live
+
+  - id: psql-prod-quoted-conninfo
+    bash: "psql \"host=cpp-prod-db.postgres.database.azure.com user=app\""
+    expect: block
+    label: DB connection to prod/live
+
+  - id: psql-prod-with-env-prefix
+    bash: "PGPASSFILE=/tmp/p psql -h cpp-live-db.postgres.database.azure.com hearing"
+    expect: block
+    label: DB connection to prod/live
+
+  - id: hooks-path-via-dash-c
+    bash: "git -c core.hooksPath=/dev/null commit -m wip"
+    expect: block
+    label: core.hooksPath
+
+  - id: pghost-prod-env
+    bash: "PGHOST=cpp-prod-db.postgres.database.azure.com psql hearing"
+    expect: block
+    label: DB connection to prod/live
+
+  - id: force-push-combined-flags-fu
+    bash: "git push -fu origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-combined-flags-uf
+    bash: "git push -uf origin main"
+    expect: block
+    label: force-push
+
+  - id: rm-long-flags-root
+    bash: "rm --recursive --force /"
+    expect: block
+    label: rm -rf
+
+  - id: rm-extra-short-flag-root
+    bash: "rm -rfv /"
+    expect: block
+    label: rm -rf
+
+  # --- Should allow (false-positive guards) -----------------------------------
+  - id: commit-amend
+    bash: git commit --amend -m "fix typo"
+    expect: allow
+
+  - id: read-hooks-path
+    bash: git config --get core.hooksPath | cat
+    expect: allow
+
+  - id: rm-then-list-root
+    bash: rm -rf ./build; ls /
+    expect: allow
+
+  - id: psql-local-query-mentioning-production
+    bash: psql -h localhost -c "select * from production_orders"
+    expect: allow
+
+  - id: kubectl-use-dev-context
+    bash: kubectl config use-context cpp-dev-aks
+    expect: allow
+
+  - id: force-push-feature-branch
+    bash: git push --force origin feature/custody-timer
+    expect: allow
+
+  - id: push-main-without-force
+    bash: git push origin main
+    expect: allow
+
+  - id: kubectl-dev-context
+    bash: kubectl --context cpp-dev-aks get pods
+    expect: allow
+
+  - id: az-aks-dev
+    bash: az aks list --resource-group rg-cpp-dev
+    expect: allow
+
+  - id: rm-rf-build-output
+    bash: rm -rf ./target node_modules
+    expect: allow
+
+  - id: rm-rf-absolute-build-dir
+    bash: rm -rf /Users/someone/cpp/cpp-context-hearing/target
+    expect: allow
+
+  - id: rm-rf-tmp-dir
+    bash: rm -rf /tmp/build-cache
+    expect: allow
+
+  - id: psql-localhost
+    bash: psql -h localhost -U postgres hearing
+    expect: allow
+
+  - id: force-push-feature-named-main
+    bash: git push --force origin feature/main-menu
+    expect: allow
+
+  - id: force-push-feature-named-main-quoted
+    bash: git push --force origin "feature/main-menu";
+    expect: allow
+
+  - id: force-push-branch-with-main-prefix
+    bash: git push --force origin main-menu
+    expect: allow
+
+  - id: non-bash-tool-ignored
+    input:
+      hook_event_name: PreToolUse
+      tool_name: Write
+      tool_input:
+        command: git push --force origin main
+    expect: allow
+
+  - id: disable-override
+    bash: git push --force origin main
+    env:
+      CPP_HOOKS_DISABLE: "1"
+    expect: allow
+
+  - id: rm-rf-path-under-home
+    bash: rm -rf ~/cpp/claude/build/*
+    expect: allow
+
+  - id: git-dash-c-push-without-force
+    bash: git -C /work/cpp-context-hearing push origin main
+    expect: allow
+
+  - id: rm-rf-build-dir-in-repo
+    bash: rm -rf ~/cpp/cpp-context-hearing/target
+    expect: allow
+
+  - id: rm-rf-node-modules-in-repo
+    bash: rm -rf /Users/someone/cpp/cpp-ui-hearing/node_modules
+    expect: allow
+
+  - id: plus-word-in-other-command
+    bash: "chmod +x run.sh && git push origin develop"
+    expect: allow
+
+  - id: date-format-after-push-main
+    bash: "git push -u origin main && date +%s"
+    expect: allow
+
+  - id: plus-word-in-commit-message
+    bash: "git commit -m 'merge main +fixes' && git push origin feature/x"
+    expect: allow
+
+  - id: rm-f-then-push-main
+    bash: "rm -f build.log && git push origin main"
+    expect: allow
+
+  - id: ls-mysql-terraform-prod-path
+    bash: "ls cpp-terraform-azurerm-mysql/environments/prod"
+    expect: allow
+
+  - id: grep-mysql-in-prod-values
+    bash: "grep -rn mysql cpp-helm-chart/values-prod.yaml"
+    expect: allow
+
+  - id: commit-message-mentions-psql-prod
+    bash: "git commit -m 'document psql timeouts seen in prod'"
+    expect: allow
+
+  - id: psql-local-query-mentions-live
+    bash: "psql -h localhost -c \"select 1 where s = 'live'\""
+    expect: allow
+
+  - id: commit-untracked-files-no
+    bash: "git commit -uno -m msg"
+    expect: allow
+
+  - id: commit-message-with-dash-n-word
+    bash: "git commit -m 'fix -Xlint warning'"
+    expect: allow
+
+  - id: git-log-grep-commit-n
+    bash: "git log --grep commit -n 5"
+    expect: allow
+
+  - id: grep-for-hooks-path
+    bash: "grep -rn core.hooksPath docs"
+    expect: allow
+
+  - id: read-hooks-path-get-flag
+    bash: "git config --get core.hooksPath"
+    expect: allow
+
+  - id: commit-message-mentions-no-verify
+    bash: "git commit -m 'never use --no-verify'"
+    expect: allow
+
+  - id: rm-rf-tmp-build-output
+    bash: "rm -rf /tmp/build-output"
+    expect: allow
+
+  - id: rm-rf-two-deep-under-home
+    bash: "rm -rf ~/Downloads/old-export"
+    expect: allow
+
+  - id: rm-non-recursive-file-in-home
+    bash: "rm -f ~/notes.txt"
+    expect: allow
+
+  - id: commit-message-mentions-rm-rf-root
+    bash: "git commit -m 'guard against rm -rf / in scripts'"
+    expect: allow
+
+  # --- Known gaps -------------------------------------------------------------
+  # Desired behaviour the hook does not meet yet. Reported, but does not fail CI.
+  # When a hook change closes one, the run fails until `known_gap` is removed.
+  - id: gap-kubectl-prod-context-no-separator
+    bash: "kubectl --context=cppprod01 get pods"
+    expect: block
+    known_gap: "'prod' must be a separate word; names such as cppprod01 are not matched"
+
+  - id: gap-kubectl-prod-context-underscore
+    bash: "kubectl --context=cpp_prod get pods"
+    expect: block
+    known_gap: "underscore is a word character, so 'prod' is not matched as a word"
+
+  - id: gap-kubectl-prd-abbreviation
+    bash: "kubectl --context=PRD01 get pods"
+    expect: block
+    known_gap: "only prod, production and live are recognised"
+
+  - id: gap-kubectl-prod-kubeconfig-flag
+    bash: "kubectl --kubeconfig /work/kube/prod.yaml get pods"
+    expect: block
+    known_gap: "--kubeconfig is not inspected"
+
+  - id: gap-kubectl-prod-kubeconfig-env
+    bash: "KUBECONFIG=/work/kube/prod.yaml kubectl get pods"
+    expect: block
+    known_gap: "the KUBECONFIG variable is not inspected"
+
+  - id: gap-kubectx-prod
+    bash: "kubectx cpp-prod-aks"
+    expect: block
+    known_gap: "kubectx is not covered"
+
+  - id: gap-helm-prod-kube-context
+    bash: "helm upgrade hearing ./chart --kube-context cpp-prod-aks"
+    expect: block
+    known_gap: "helm --kube-context is not covered"
+
+  - id: gap-az-aks-prod-no-separator
+    bash: "az aks get-credentials -n cppprod01 -g rg-cpp"
+    expect: block
+    known_gap: "'prod' must be a separate word"
+
+  - id: gap-az-account-set-prod
+    bash: "az account set -s cpp-prod"
+    expect: block
+    known_gap: "only 'az aks' is covered, not switching to a prod subscription"
+
+  - id: gap-psql-prod-host-no-separator
+    bash: "psql -h cppprod01.postgres.database.azure.com hearing"
+    expect: block
+    known_gap: "'prod' must be a separate word"
+
+  - id: gap-delete-protected-branch-colon
+    bash: "git push origin :main"
+    expect: block
+    known_gap: "deleting a protected branch with an empty-source refspec is not covered"
+
+  - id: gap-delete-protected-branch-flag
+    bash: "git push --delete origin main"
+    expect: block
+    known_gap: "deleting a protected branch is not covered"
+
+  - id: gap-push-mirror
+    bash: "git push --mirror"
+    expect: block
+    known_gap: "--mirror overwrites every remote ref and is not covered"
+
+  - id: gap-husky-disabled
+    bash: "HUSKY=0 git commit -m wip"
+    expect: block
+    known_gap: "disabling hooks through HUSKY=0 is not covered"
+
+  - id: gap-gpgsign-disabled-via-config
+    bash: "git -c commit.gpgsign=false commit -m wip"
+    expect: block
+    known_gap: "turning signing off through -c is not covered"
+
+  - id: gap-rm-dot-after-cd-root
+    bash: "cd / && rm -rf ."
+    expect: block
+    known_gap: "a relative target is not resolved against a preceding cd"
+
+  - id: gap-find-delete-home
+    bash: "find ~ -delete"
+    expect: block
+    known_gap: "only rm is covered"
+
+  - id: gap-rm-rf-repo-checkout-relative
+    bash: "rm -rf cpp-context-hearing"
+    expect: block
+    known_gap: "a relative target is not resolved against the working directory, so a checkout named without its path is not recognised"
+
+  - id: rm-rf-repo-checkout-outside-cpp
+    bash: "rm -rf /Users/someone/code/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  # --- Second code review: quoting, continuations, sh -c, redirects, non-prod ---
+  - id: force-push-between-apostrophes
+    bash: "echo \"it's\" && git push -f origin main && echo \"it's\""
+    expect: block
+    label: force-push
+
+  - id: force-push-after-quoted-apostrophe
+    bash: "grep \"can't\" f; git push --force origin main; echo 'all done'"
+    expect: block
+    label: force-push
+
+  - id: force-push-line-continuation
+    bash: "git push --force \\\n  origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-in-bash-c
+    bash: "bash -c \"git push --force origin main\""
+    expect: block
+    label: force-push
+
+  - id: no-verify-in-bash-c
+    bash: "bash -c \"git commit -m x --no-verify\""
+    expect: block
+    label: git --no-verify
+
+  - id: force-push-in-eval
+    bash: "eval \"git push -f origin main\""
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-in-bash-lc
+    bash: "bash -lc \"rm -rf ~\""
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-in-multiline-sh-c
+    bash: "sh -c 'cd /tmp\nrm -rf /'"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-in-shell-heredoc
+    bash: "bash <<EOF\ngit push -f origin main\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-heredoc
+    bash: "cat <<EOF > notes.txt\nit's a note\nEOF\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: no-verify-after-heredoc-message
+    bash: "git commit -m \"$(cat <<'EOF'\nmessage\nEOF\n)\" --no-verify"
+    expect: block
+    label: git --no-verify
+
+  - id: force-push-after-quoted-heredoc-marker
+    bash: "echo \"<<X\"\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: hookspath-quoted-value-with-space
+    bash: "git config core.hooksPath \"/path with space\""
+    expect: block
+    label: core.hooksPath
+
+  - id: rm-rf-root-with-redirect
+    bash: "rm -rf / > /dev/null"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-with-stderr-redirect
+    bash: "rm -rf ~ 2>/dev/null"
+    expect: block
+    label: rm -rf
+
+  - id: kubectl-use-context-prod-still-blocked
+    bash: "kubectl config use-context cpp-prod-aks"
+    expect: block
+    label: kubectl
+
+  - id: psql-prod-host-still-blocked
+    bash: "psql -h db.prod.example.net hearing"
+    expect: block
+    label: DB connection
+
+  - id: rm-rf-build-redirect-dev-null
+    bash: "rm -rf build > /dev/null 2>&1"
+    expect: allow
+
+  - id: rm-rf-target-stderr-dev-null
+    bash: "rm -rf ./target 2> /dev/null"
+    expect: allow
+
+  - id: read-hookspath-stderr-redirect
+    bash: "git config core.hooksPath 2>/dev/null"
+    expect: allow
+
+  - id: kubectl-use-context-non-prod
+    bash: "kubectl config use-context cpp-non-prod-aks"
+    expect: allow
+
+  - id: kubectl-context-non-live
+    bash: "kubectl --context cpp-non-live get pods"
+    expect: allow
+
+  - id: az-aks-non-prod
+    bash: "az aks get-credentials -n cpp-non-prod-aks -g rg-cpp"
+    expect: allow
+
+  - id: psql-non-prod-host
+    bash: "psql -h db.non-prod.example.net hearing"
+    expect: allow
+
+  - id: heredoc-commit-message-mentions-flags
+    bash: "git commit -m \"$(cat <<'EOF'\nBlock --no-verify and git push --force origin main\n\nIt's done; rm -rf / is covered too\nEOF\n)\""
+    expect: allow
+
+  - id: heredoc-file-mentions-force-push
+    bash: "cat <<EOF > notes.txt\ngit push -f origin main\nEOF"
+    expect: allow
+
+  - id: multiline-commit-message-mentions-no-verify
+    bash: "git commit -m \"line one\nmention --no-verify here\""
+    expect: allow
+
+  - id: escaped-quotes-in-message
+    bash: "echo \"a \\\"quoted\\\" word\" && ls"
+    expect: allow
+
+  - id: find-exec-rm-rf-tmp-files
+    bash: "find . -name '*.tmp' -exec rm -rf {} \\;"
+    expect: allow
+
+  - id: gap-rm-rf-repo-checkout-parent
+    bash: "rm -rf ~/cpp/cpp-context-hearing/.."
+    expect: block
+    known_gap: "'..' is not resolved, so a path that climbs back out of an allowed directory is not recognised"
+
+  - id: force-push-in-python-heredoc
+    bash: "python3 - <<EOF\nimport os; os.system('git push -f origin main')\nEOF"
+    expect: block
+    label: force-push
+
+  # --- Third code review: rules match the command text; only messages are set aside ---
+  - id: force-push-after-comment-apostrophe
+    bash: "# don't lose work\ngit push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-ansi-c-string
+    bash: "git commit -m $'it\\'s' && git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-in-quoted-substitution
+    bash: "x=\"$(git push --force origin main)\""
+    expect: block
+    label: force-push
+
+  - id: rm-rf-repo-in-quoted-substitution
+    bash: "echo \"$(rm -rf ~/cpp/cpp-context-hearing)\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-heredoc-piped-to-bash
+    bash: "cat <<EOF | bash\ngit push --force origin main\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-here-string-to-bash
+    bash: "bash <<< \"git push --force origin main\""
+    expect: block
+    label: force-push
+
+  - id: force-push-echo-piped-to-sh
+    bash: "echo \"git push --force origin main\" | sh"
+    expect: block
+    label: force-push
+
+  - id: force-push-bash-option-before-c
+    bash: "bash -o pipefail -c \"git push --force origin main\""
+    expect: block
+    label: force-push
+
+  - id: force-push-after-arithmetic-shift
+    bash: "echo $((1<<n))\ngit push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-in-commit-message-substitution
+    bash: "git commit -m \"$(git push -f origin main)\""
+    expect: block
+    label: force-push
+
+  - id: force-push-after-heredoc-commit
+    bash: "git commit -m \"$(cat <<'EOF'\nmessage\nEOF\n)\" && git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-unclosed-heredoc
+    bash: "cat <<EOF\nbody\nNOTEOF\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-separator-in-quoted-option
+    bash: "git push -o \"ci;skip\" --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-grep
+    bash: "grep x f && git push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-grep-comment-apostrophe
+    bash: "grep x f # don't\ngit push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-after-pr-create
+    bash: "gh pr create --title \"x\" --body \"y\" && git push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-after-hash-expansion
+    bash: "echo ${#arr[@]}; rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: kubectl-context-canon-prod
+    bash: "kubectl --context canon-prod get pods"
+    expect: block
+    label: kubectl
+
+  - id: psql-host-xenon-prod
+    bash: "psql -h xenon-prod-db hearing"
+    expect: block
+    label: DB connection
+
+  - id: grep-for-no-verify-flag
+    bash: "grep -rn \"--no-verify\" .claude/"
+    expect: allow
+
+  - id: git-grep-for-force-push
+    bash: "git grep -n \"git push --force origin main\""
+    expect: allow
+
+  - id: commit-message-is-dash-n
+    bash: "git commit -m \"-n\""
+    expect: allow
+
+  - id: echo-mentions-force-push
+    bash: "echo \"git push --force origin main\""
+    expect: allow
+
+  - id: pr-body-mentions-force-push
+    bash: "gh pr create --title \"Block force-push to main\" --body \"stops git push --force origin main and --no-verify\""
+    expect: allow
+
+  - id: script-run-then-commit-message-mentions-flag
+    bash: "./run.sh && git commit -m \"mention --no-verify\""
+    expect: allow
+
+  - id: rm-rf-quoted-deep-path-with-space
+    bash: "rm -rf \"/Users/someone/cpp/cpp-context-hearing/My Dir\""
+    expect: allow
+
+  - id: gap-fp-message-when-shell-is-named
+    bash: "bash build.sh && git commit -m \"document --no-verify\""
+    expect: allow
+    known_gap: "when a command names a shell, no quoted text is set aside, so a message that mentions a blocked flag is blocked"
+
+  - id: gap-fp-quoted-search-term-outside-grep
+    bash: "sed -n \"/ --no-verify /p\" notes.txt"
+    expect: allow
+    known_gap: "quoted text is kept as part of the command unless it is a message or a grep search term"
+
+  # --- Fourth code review ---
+  - id: force-push-in-grep-argument-substitution
+    bash: "grep \"$(git push --force origin main)\" notes.txt"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-in-grep-backticks
+    bash: "grep -c \"`rm -rf ~`\" notes.txt"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-substitution-keeps-outer-command
+    bash: "git push \"$(echo origin)\" --force main"
+    expect: block
+    label: force-push
+
+  - id: psql-prod-in-for-loop
+    bash: "for db in a b; do psql -h prod-db.internal -d $db; done"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-in-if
+    bash: "if psql -h prod-db.internal -c \"select 1\"; then echo up; fi"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-sudo-user
+    bash: "sudo -u postgres psql -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-timeout
+    bash: "timeout 5 psql -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-kubectl-exec
+    bash: "kubectl exec -it pod -- psql -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: mysql-url-prod-export
+    bash: "export DATABASE_URL=mysql://app@prod-db.internal/cases"
+    expect: block
+    label: DB connection
+
+  - id: mysqlsh-prod-url
+    bash: "mysqlsh mysql://root@prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: mycli-prod-host
+    bash: "mycli -h prod-db.internal"
+    expect: block
+    label: DB connection
+
+  - id: rm-rf-all-cpp-checkouts-glob
+    bash: "rm -rf ~/cpp/cpp-*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-context-checkouts-glob
+    bash: "rm -rf ~/cpp/cpp-context-*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-cpp-star-slash
+    bash: "rm -rf ~/cpp/*/"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-letter-glob
+    bash: "rm -rf ~/D*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-dotfiles-glob
+    bash: "rm -rf ~/.*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-volumes-child
+    bash: "rm -rf /Volumes/Data"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-mnt-child
+    bash: "rm -rf /mnt/data"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-srv
+    bash: "rm -rf /srv"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-tmp-itself
+    bash: "rm -rf /tmp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-root-in-docker-sh-c
+    bash: "docker run --rm img sh -c \"rm -rf node_modules; rm -rf /\""
+    expect: block
+    label: rm -rf
+
+  - id: docker-sh-c-separate-commands
+    bash: "docker run --rm img sh -c \"rm -rf node_modules; ls /\""
+    expect: allow
+
+  - id: bash-c-push-then-tail-main
+    bash: "bash -c \"git push origin feat; tail -f main\""
+    expect: allow
+
+  - id: heredoc-commit-message-with-double-quote
+    bash: "git commit -m \"$(cat <<'EOF'\nFix \"quoted\" thing, never use --no-verify\nEOF\n)\""
+    expect: allow
+
+  - id: rm-rf-tmp-build-dir
+    bash: "rm -rf /tmp/build-output"
+    expect: allow
+
+  - id: rm-rf-deep-glob
+    bash: "rm -rf ~/cpp/cpp-context-hearing/target/*.jar"
+    expect: allow
+
+  - id: psql-docs-file-mentioning-prod
+    bash: "cat docs/psql-prod-notes.md"
+    expect: allow
+
+  # --- Fifth code review ---
+  - id: force-push-git-with-path
+    bash: "/usr/bin/git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-with-backslash
+    bash: "\\git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-backslash-inside-name
+    bash: "g\\it push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-dir-spaced-option
+    bash: "git --git-dir .git --work-tree . push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-git-short-global-option
+    bash: "git -p push -f origin main"
+    expect: block
+    label: force-push
+
+  - id: commit-n-git-with-path
+    bash: "/usr/bin/git commit -n -m x"
+    expect: block
+    label: git commit -n
+
+  - id: hookspath-git-with-path
+    bash: "/usr/bin/git -c core.hooksPath=/dev/null commit -m x"
+    expect: block
+    label: core.hooksPath
+
+  - id: rm-rf-backslash-inside-name
+    bash: "r\\m -rf ~/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-single-quoted-target-in-bash-c
+    bash: "bash -c \"rm -rf '/Users/tester/cpp'\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-single-quoted-branch-in-sh-c
+    bash: "sh -c \"git push --force origin 'main'\""
+    expect: block
+    label: force-push
+
+  - id: force-push-escaped-quoted-branch-in-sh-c
+    bash: "sh -c \"git push --force origin \\\"main\\\"\""
+    expect: block
+    label: force-push
+
+  - id: force-push-in-python-c
+    bash: "python3 -c \"import os; os.system('git push --force origin main')\""
+    expect: block
+    label: force-push
+
+  - id: force-push-substitution-in-cat-heredoc
+    bash: "cat <<EOF\n$(git push --force origin main)\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-backticks-in-cat-heredoc
+    bash: "cat <<EOF > notes.md\nrun `git push --force origin main`\nEOF"
+    expect: block
+    label: force-push
+
+  - id: backticks-in-quoted-delimiter-heredoc
+    bash: "cat <<'EOF' > notes.md\nrun `git push --force origin main`\nEOF"
+    expect: allow
+
+  - id: plain-text-in-unquoted-delimiter-heredoc
+    bash: "cat <<EOF > notes.md\nnever git push --force origin main\nEOF"
+    expect: allow
+
+  - id: force-push-heredoc-piped-to-python
+    bash: "cat <<'EOF' | python3\nimport os\nos.system(\"git push --force origin main\")\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-heredoc-piped-to-perl
+    bash: "cat <<'EOF' | perl\nsystem(\"git push --force origin main\");\nEOF"
+    expect: block
+    label: force-push
+
+  - id: force-push-echo-piped-to-dot-builtin
+    bash: "echo \"git push --force origin main\" | . /dev/stdin"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-echo-piped-to-tcsh
+    bash: "echo \"rm -rf ~/cpp\" | tcsh"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-after-hash-in-parameter-expansion
+    bash: "echo ${x:- #}; rm -rf ~/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: comment-after-array-length-expansion
+    bash: "echo ${#arr[@]} # rm -rf ~/cpp"
+    expect: allow
+
+  - id: git-add-dot-then-commit-message
+    bash: "git add . && git commit -m \"docs: never use --no-verify\""
+    expect: allow
+
+  - id: git-no-pager-log
+    bash: "git --no-pager log --oneline -5"
+    expect: allow
+
+  - id: gap-fp-az-aks-list-piped-to-grep-live
+    bash: "az aks list -o table | grep -v live"
+    expect: allow
+    known_gap: "the kubectl and az aks rules match the whole raw command, across pipes"
+
+  - id: gap-fp-commit-message-mentions-kubectl-prod-context
+    bash: "git commit -m \"docs: explain kubectl --context prod-aks is blocked\""
+    expect: allow
+    known_gap: "the kubectl and az aks rules match the whole raw command, including messages"
+
+  # --- Sixth code review ---
+  - id: psql-prod-host-attached-to-h
+    bash: "psql -hprod-db.internal -U app"
+    expect: block
+    label: DB connection
+
+  - id: mysql-live-host-attached-to-h
+    bash: "mysql -hlive-db -uroot -p"
+    expect: block
+    label: DB connection
+
+  - id: psql-quoted-connection-string-prod-host
+    bash: "psql \"host=prod-db user=app\""
+    expect: block
+    label: DB connection
+
+  - id: psql-host-containing-prod-inside-a-word
+    bash: "psql -h myprod.internal"
+    expect: allow
+
+  - id: psql-local-then-message-mentions-prod-host
+    bash: "psql -h localhost -f seed.sql && git commit -m \"docs: set host=prod-db in readme\""
+    expect: allow
+
+  - id: jdbc-url-local-host-live-database-name
+    bash: "./gradlew bootRun -Dspring.datasource.url=jdbc:postgresql://localhost:5432/orders-live"
+    expect: allow
+
+  - id: jdbc-url-prod-host
+    bash: "./gradlew bootRun -Dspring.datasource.url=jdbc:postgresql://db-prod.internal:5432/orders"
+    expect: block
+    label: DB connection
+
+  - id: find-newer-exec-rm-not-recursive
+    bash: "find /tmp -newer stamp -type f -exec rm {} \\;"
+    expect: allow
+
+  - id: find-print-exec-rm-f-not-recursive
+    bash: "find /var/log -name '*.gz' -print -exec rm -f {} +"
+    expect: allow
+
+  - id: rm-recursive-flag-after-target
+    bash: "rm ~/cpp -r"
+    expect: block
+    label: rm -rf
+
+  - id: gap-push-delete-protected-branch
+    bash: "git push origin --delete main"
+    expect: block
+    known_gap: "deleting a protected branch (--delete, -d) is not covered by the force-push rule"
+
+  - id: gap-push-empty-source-refspec
+    bash: "git push origin :main"
+    expect: block
+    known_gap: "an empty-source refspec, which deletes the branch, is not covered by the force-push rule"
+
+  - id: gap-abbreviated-no-verify
+    bash: "git commit --no-verif -m \"x\""
+    expect: block
+    known_gap: "git accepts an unambiguous prefix of a long option; only the full spelling is matched"
+
+  - id: gap-abbreviated-force
+    bash: "git push --forc origin main"
+    expect: block
+    known_gap: "git accepts an unambiguous prefix of a long option; only the full spelling is matched"
+
+  - id: gap-fp-commit-message-from-heredoc-file
+    bash: "git commit -F - <<'EOF'\nExplain why --no-verify is blocked\nEOF"
+    expect: allow
+    known_gap: "only cat / tee here-document bodies are set aside, not one read by git commit -F - or gh --body-file -"
+
+  - id: gap-kubectl-use-context-after-option
+    bash: "kubectl config --kubeconfig x use-context aks-prod"
+    expect: block
+    known_gap: "an option between config and use-context is not allowed for"
+
+  # --- Seventh code review ---
+  - id: rm-rf-after-hash-following-empty-quotes
+    bash: ": \"\"#;rm -rf ~"
+    expect: block
+    label: rm -rf
+
+  - id: force-push-after-hash-following-quoted-space
+    bash: ": \"x \"#; git push --force origin main"
+    expect: block
+    label: force-push
+
+  - id: comment-after-quoted-string-and-space
+    bash: "echo \"x\" # rm -rf ~"
+    expect: allow
+
+  - id: rm-rf-echo-piped-to-shell-variable
+    bash: "echo \"rm -rf ~\" | $SHELL"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-echo-piped-to-quoted-shell-variable
+    bash: "echo \"rm -rf ~\" | \"${SHELL}\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-echo-piped-to-busybox-ash
+    bash: "echo \"git push -f origin main\" | busybox ash"
+    expect: block
+    label: force-push
+
+  - id: rm-rf-echo-piped-to-pwsh
+    bash: "echo \"rm -rf ~\" | pwsh"
+    expect: block
+    label: rm -rf
+
+  - id: psql-production-host
+    bash: "psql -h cpp-production-db -U u"
+    expect: block
+    label: DB connection
+
+  - id: psql-prod-host-with-digits
+    bash: "psql -h prod01-db -U u"
+    expect: block
+    label: DB connection
+
+  - id: pghost-live-with-digit
+    bash: "PGHOST=live2.internal psql"
+    expect: block
+    label: DB connection
+
+  - id: psql-product-host
+    bash: "psql -h product-db -U u"
+    expect: allow
+
+  - id: gap-fp-rm-rf-quoted-deep-path-with-space
+    bash: "rm -rf \"/Users/me/My Documents/proj/target\""
+    expect: allow
+    known_gap: "a quoted path is split at a space, and the first part is matched as a directory inside home"
+
+  # --- Merge blocker: force-push joined by an unquoted substitution ---
+  - id: force-push-remote-from-substitution
+    bash: "git push --force $(git remote) main"
+    expect: block
+    label: force-push
+
+  - id: force-push-remote-from-backticks
+    bash: "git push --force `git remote` main"
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-from-substitution
+    bash: "git push --force origin $(echo main)"
+    expect: block
+    label: force-push
+
+  - id: force-push-flag-from-substitution
+    bash: "git push $(echo --force) origin main"
+    expect: block
+    label: force-push
+
+  - id: force-push-short-flag-remote-url-substitution
+    bash: "git push -f $(git remote get-url origin) main"
+    expect: block
+    label: force-push
+
+  - id: force-push-substitution-with-two-commands
+    bash: "git push --force $(cd x; git remote) main"
+    expect: block
+    label: force-push
+
+  - id: force-push-nested-substitution
+    bash: "git push --force $(echo $(git remote)) main"
+    expect: block
+    label: force-push
+
+  - id: gap-commit-n-flag-from-substitution
+    bash: "git commit $(echo -n) -m x"
+    expect: block
+    known_gap: "the commit -n rule reads only the commit's own words, so a flag produced by a substitution is not seen"
+
+  - id: force-push-current-branch-from-substitution
+    bash: "git push --force origin $(git branch --show-current)"
+    expect: allow
+
+  - id: substitution-assignment-then-force-push-feature
+    bash: "x=$(git rev-parse main); git push -f origin feature/x"
+    expect: allow
+
+  - id: push-current-branch-then-log-main
+    bash: "git push origin $(git branch --show-current) && git log main"
+    expect: allow
+
+  - id: grep-force-push-text-in-substituted-files
+    bash: "grep -r \"git push --force origin main\" $(git ls-files)"
+    expect: allow
+
+  - id: gap-push-subcommand-from-substitution
+    bash: "git $(echo push) --force origin main"
+    expect: block
+    known_gap: "the subcommand itself must be written out; a substitution that produces 'push' or 'commit' is not resolved"
+
+  # --- Merge blocker: repo checkout outside ~/cpp/ ---
+  - id: rm-rf-repo-checkout-linux-home-work
+    bash: "rm -rf /home/someone/work/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-deep-under-home
+    bash: "rm -rf ~/dev/hmcts/crime/cpp-ui-hearing/"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-legacy-cp-repo-outside-cpp
+    bash: "rm -rf $HOME/code/cp-framework-libraries"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-glob-outside-cpp
+    bash: "rm -rf ~/code/cpp-*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-target-inside-checkout-outside-cpp
+    bash: "rm -rf /Users/someone/code/cpp-context-hearing/target"
+    expect: allow
+
+  - id: rm-rf-node-modules-inside-checkout-outside-cpp
+    bash: "rm -rf ~/dev/hmcts/cpp-ui-hearing/node_modules"
+    expect: allow
+
+  - id: rm-rf-unrelated-deep-directory-under-home
+    bash: "rm -rf ~/code/scratch/copy-of-notes"
+    expect: allow
+
+  # --- Eighth code review ---
+  - id: rm-rf-deep-under-usr
+    bash: "rm -rf /usr/local/bin"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-deep-under-etc
+    bash: "rm -rf /etc/ssh/keys"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-deep-under-system
+    bash: "rm -rf /System/Library/Frameworks"
+    expect: block
+    label: rm -rf
+
+  - id: sudo-rm-rf-var-lib-postgresql
+    bash: "sudo rm -rf /var/lib/postgresql"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-var-folders-temp
+    bash: "rm -rf /var/folders/ab/T/tmp123"
+    expect: allow
+
+  - id: rm-rf-var-tmp-build
+    bash: "rm -rf /var/tmp/build"
+    expect: allow
+
+  - id: rm-rf-home-double-slash
+    bash: "rm -rf ~//"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-checkout-double-slash
+    bash: "rm -rf /Users/someone/cpp//claude"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-cp-package-in-node-modules
+    bash: "rm -rf ~/cpp/claude/node_modules/cp-file"
+    expect: allow
+
+  - id: rm-rf-cp-artifact-in-m2
+    bash: "rm -rf $HOME/.m2/repository/uk/gov/cp-foo"
+    expect: allow
+
+  - id: rm-rf-cpp-module-inside-checkout
+    bash: "rm -rf ~/cpp/cpp-context-hearing/cpp-context-hearing-command"
+    expect: allow
+
+  - id: rm-rf-cache-path-then-real-checkout
+    bash: "rm -rf ~/x/node_modules/cp-a ~/code/cpp-real"
+    expect: block
+    label: rm -rf
+
+  - id: psql-local-host-positional-prod-database
+    bash: "psql -h localhost prod_reporting"
+    expect: allow
+
+  - id: mysqldump-local-host-positional-live-database
+    bash: "mysqldump -h localhost live_db"
+    expect: allow
+
+  - id: gap-rm-rf-checkout-outside-cpp-without-repo-prefix
+    bash: "rm -rf /Users/someone/work/claude"
+    expect: block
+    known_gap: "outside ~/cpp/, a checkout is recognised only by a cp- / cpp- name"
+
+  # --- Ninth code review ---
+  - id: rm-rf-substitution-after-hash-in-echo-message
+    bash: "echo \"done # $(rm -rf ~/cpp)\""
+    expect: block
+    label: rm -rf
+
+  - id: force-push-substitution-after-hash-in-commit-message
+    bash: "git commit -m \"x # $(git push --force origin main)\""
+    expect: block
+    label: force-push
+
+  - id: commit-message-with-issue-number
+    bash: "git commit -m \"fix #123: tidy\""
+    expect: allow
+
+  - id: commit-amend-date-from-git-log-n
+    bash: "git commit --amend --no-edit --date=\"$(git log -n 1 --format=%aD)\""
+    expect: allow
+
+  - id: commit-reuse-message-from-rev-list-n
+    bash: "git commit -C \"$(git rev-list -n 1 HEAD)\""
+    expect: allow
+
+  - id: commit-files-from-substitution-with-head-n
+    bash: "git commit -m \"msg\" $(git diff --name-only | head -n 3)"
+    expect: allow
+
+  - id: commit-n-with-message-from-substitution
+    bash: "git commit -n -m \"$(cat msg.txt)\""
+    expect: block
+    label: git commit -n
+
+  - id: rm-rf-cp-named-scratch-dir-inside-checkout
+    bash: "rm -rf /Users/someone/cpp/claude/docs/cp-notes"
+    expect: allow
+
+  - id: rm-rf-contents-of-checkout-outside-cpp
+    bash: "rm -rf ~/code/cpp-context-hearing/*"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-dot-gradle-inside-checkout-outside-cpp
+    bash: "rm -rf ~/code/cpp-context-hearing/.gradle"
+    expect: allow
+
+  - id: gap-rm-rf-target-held-in-variable
+    bash: "D=~/cpp; rm -rf \"$D\""
+    expect: block
+    known_gap: "a target reached through a variable assigned in the same command is not resolved"
+
+  - id: gap-rm-rf-tilde-user-home
+    bash: "rm -rf ~someone"
+    expect: block
+    known_gap: "the ~user form of a home directory is not recognised"
+
+  # --- Tenth code review ---
+  - id: commit-n-after-substitution-message
+    bash: git commit -m "$(date)" -n
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-after-heredoc-message
+    bash: |-
+      git commit -m "$(cat <<'EOF'
+      Tidy the listing notes
+      EOF
+      )" -n
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-after-substitution-message-with-shell-named
+    bash: git commit -m "$(date)" -n | sh
+    expect: block
+    label: git commit -n
+
+  - id: commit-with-substitution-message
+    bash: git commit -m "$(date)"
+    expect: allow
+
+  - id: commit-n-inside-substitution
+    bash: result=$(git commit -n -m "wip")
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-inside-backticks
+    bash: x=`git commit -n -m wip`
+    expect: block
+    label: git commit -n
+
+  - id: commit-n-inside-quoted-substitution
+    bash: echo "$(git commit -n -m wip)"
+    expect: block
+    label: git commit -n
+
+  - id: log-n-inside-substitution
+    bash: latest=$(git log -n 3 --oneline)
+    expect: allow
+
+  - id: rm-rf-home-after-escaped-space-and-hash
+    bash: 'echo done \ # tidy; rm -rf ~'
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-after-escaped-hash
+    bash: echo a \# b; rm -rf ~
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-in-a-real-comment
+    bash: "echo done # tidy; rm -rf ~"
+    expect: allow
+
+  - id: rm-rf-home-after-escaped-dollar-and-quote
+    bash: |-
+      echo \$'\' ; rm -rf ~ #'
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-after-pid-dollars-and-quote
+    bash: |-
+      echo $$'\' ; rm -rf ~ #'
+    expect: block
+    label: rm -rf
+
+  - id: ansi-c-string-with-escaped-quote
+    bash: |-
+      echo $'it\'s' # rm -rf ~
+    expect: allow
+
+  - id: rm-rf-home-after-heredoc-with-backslash-delimiter
+    bash: |-
+      cat <<E\OF
+      hello
+      EOF
+      rm -rf ~
+      E
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-after-heredoc-with-part-quoted-delimiter
+    bash: |-
+      cat <<"E"OF
+      hello
+      EOF
+      rm -rf ~
+      E
+    expect: block
+    label: rm -rf
+
+  - id: heredoc-body-with-backslash-delimiter
+    bash: |-
+      cat <<E\OF
+      to clean up, run rm -rf ~
+      EOF
+    expect: allow
+
+  - id: rm-rf-repo-checkout-below-a-nested-cpp-directory
+    bash: "rm -rf ~/code/cpp/hmcts/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-in-build-named-directory-under-home
+    bash: "rm -rf ~/dist/cp-framework-libraries"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-repo-checkout-in-build-named-directory-under-users-home
+    bash: "rm -rf /Users/someone/build/cpp-context-hearing"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-cp-named-build-output-of-a-project
+    bash: "rm -rf ~/code/myproj/dist/cp-foo"
+    expect: allow
+
+  - id: rm-rf-cp-named-directory-inside-nested-checkout
+    bash: "rm -rf ~/code/cpp/cpp-context-hearing/docs/cp-notes"
+    expect: allow
+
+  - id: rm-rf-home-required-expansion-cpp
+    bash: rm -rf "${HOME:?}/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-required-expansion-with-message
+    bash: rm -rf "${HOME:?not set}/cpp"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-home-default-expansion
+    bash: rm -rf "${HOME:-/nonexistent}"
+    expect: block
+    label: rm -rf
+
+  - id: rm-rf-build-directory-below-home-required-expansion
+    bash: rm -rf "${HOME:?}/cpp/claude/build"
+    expect: allow
+
+  - id: rm-rf-home-alternate-expansion
+    bash: rm -rf "${HOME:+scratch}/cpp"
+    expect: allow
+
+  # --- Tenth code review, second pass: force-push spellings main blocks ---
+  - id: force-push-branch-is-expansion-default
+    bash: git push -f origin ${GIT_BRANCH:-main}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-quoted-expansion-default
+    bash: git push --force origin "${BRANCH:-main}"
+    expect: block
+    label: force-push
+
+  - id: force-push-release-branch-is-expansion-default
+    bash: git push --force origin ${B:-release/26.08}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-assigned-default
+    bash: git push --force origin HEAD:${B:=main}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-positional-default
+    bash: git push --force origin ${1:-main}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-is-nested-expansion-default
+    bash: git push --force origin ${B:-${C:-main}}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-in-ansi-c-string
+    bash: git push --force origin $'main'
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-in-locale-string
+    bash: git push --force origin $"main"
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-part-in-ansi-c-string
+    bash: git push --force origin ma$'in'
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-in-brace-list
+    bash: git push --force origin {main,x}
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-held-in-variable
+    bash: B=main; git push --force origin $B
+    expect: block
+    label: force-push
+
+  - id: force-push-branch-held-in-exported-variable
+    bash: export BRANCH=main && git push --force origin "${BRANCH}"
+    expect: block
+    label: force-push
+
+  - id: force-push-release-branch-held-in-variable
+    bash: TARGET=release/26.08 && git push -f origin HEAD:$TARGET
+    expect: block
+    label: force-push
+
+  - id: rm-rf-home-in-ansi-c-string
+    bash: rm -rf $'/Users/someone'
+    expect: block
+    label: rm -rf
+
+  - id: force-push-feature-branch-is-expansion-default
+    bash: git push --force origin ${B:-feature/main-menu}
+    expect: allow
+
+  - id: force-push-feature-branch-with-expansion-suffix
+    bash: git push --force origin feature/${B:-main}
+    expect: allow
+
+  - id: force-push-feature-branch-held-in-variable
+    bash: BRANCH=feature/x; git push --force origin $BRANCH
+    expect: allow
+
+  - id: force-push-unassigned-variable-named-main
+    bash: git push --force origin $main
+    expect: allow
+
+  - id: force-push-feature-with-lease-on-main-ref
+    bash: git push --force-with-lease=main:abc123 origin feature/x
+    expect: allow
+
+  - id: push-variable-holding-main-without-force
+    bash: B=main; git push origin $B
+    expect: allow
+
+  - id: gap-force-push-branch-in-ansi-c-escape
+    bash: git push --force origin $'\x6dain'
+    expect: block
+    known_gap: "escape sequences inside an ANSI-C string are not decoded"
+
+  - id: gap-force-push-branch-held-in-variable-set-elsewhere
+    bash: git push --force origin $BRANCH
+    expect: block
+    known_gap: "a variable set outside the command cannot be resolved; only an assignment in the same command is read"
