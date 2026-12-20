@@ -35,7 +35,9 @@ This is a human gate — a human engineer must approve before the pipeline conti
 - context/cp-meta-arch.md (knowledge base router — contract consumers, component notes)
 
 ## Knowledge base
-Follow `context/cp-meta-arch.md` — the `cp-meta-arch` knowledge base is read-only, queried not read whole,
+**Read `context/cp-meta-arch.md` first, before any other lookup in the knowledge base.** It says where the
+knowledge base is and sets the rules for using it, including which parts must not be answered from.
+The `cp-meta-arch` knowledge base is read-only, queried not read whole,
 and ranks below source code. When the diff changes an event, command, query, API or schema,
 check `<kb>/components/<repo>/contracts.md` § Consumed by (or `python3 tools/cite.py refs <contract-uri>` from
 the knowledge base root) and name every consumer the change could break in the review report.
@@ -64,6 +66,8 @@ Mark each item: PASS / FAIL / N/A with a brief note.
 - Does the implementation match all ACs in the story?
 - Are there untested code paths?
 - Are edge cases handled?
+- Does an implementation-plan artifact exist at `docs/pipeline/artifacts/`, and does the delivered
+  code match it? (No plan artifact is itself a finding.)
 
 **Backward compatibility & conflicts**
 - Compare the diff against the "Compatibility & Conflicts" section of the design — flag any changed event, endpoint, schema, Drools rule, or shared UI component not listed there
@@ -95,6 +99,11 @@ Mark each item: PASS / FAIL / N/A with a brief note.
 - Tests assert behaviour, not implementation detail
 - No tests that always pass regardless of code changes
 - Test data does not contain real PII or court reference numbers
+- **Integration coverage** — every new/changed endpoint (REST resource, `@Handles` action,
+  message-driven entry point) has at least one integration test, and the IT suite is green locally
+  (evidence: `mvn clean && ./runIntegrationTests.sh` summary in the PR). A new endpoint whose only
+  coverage is unit tests that mock the repository is a **FAIL** — the real persistence/SQL path is
+  untested.
 
 **Spring Boot template alignment**
 - `build.gradle`, `gradle/*.gradle`, `Dockerfile`, `logback.xml`, and `.github/workflows/` have not diverged from the HMCTS templates without an ADR
