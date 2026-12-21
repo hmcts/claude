@@ -114,7 +114,7 @@ the user explicitly confirms the requirements are approved.**
 ## Non-functional requirements
 | ID      | Category      | Requirement                        | Threshold     |
 |---------|---------------|------------------------------------|---------------|
-| NFR-001 | Accessibility | WCAG 2.1 AA compliance             | All UI pages  |
+| NFR-001 | Accessibility | WCAG 2.2 AA compliance             | All UI pages  |
 | NFR-002 | Performance   | Page load under 3G connection      | < 3s          |
 | NFR-003 | Security      | No PII in logs                     | Zero tolerance|
 

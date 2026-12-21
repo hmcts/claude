@@ -7,7 +7,7 @@ This repo is the canonical home for Claude Code agents, skills, commands, and co
 ## Purpose
 
 - **Standardise Claude usage** across Common Platform teams so every engineer has the same agents, prompts, and guardrails.
-- **Codify HMCTS engineering standards** (GDS Service Manual, MOJ security, WCAG 2.1 AA) into reusable Claude context.
+- **Codify HMCTS engineering standards** (GDS Service Manual, MOJ security, WCAG 2.2 AA) into reusable Claude context.
 - **Orchestrate an SDLC pipeline** — requirements → user story → test specs → code → review → CI → deploy — with human gates.
 - **Provide spec-driven change management** via OpenSpec for proposing, applying, and archiving changes.
 
@@ -74,7 +74,7 @@ Invoke a skill in Claude Code with `/<skill-name>`.
 Loaded by agents before any pipeline stage:
 
 - `.claude/context/tech-stack.md` — Java 21, Spring Boot 3.4+, Angular 19, Azure/AKS, CQRS context services
-- `.claude/context/hmcts-standards.md` — GDS Service Manual, MOJ security, WCAG 2.1 AA
+- `.claude/context/hmcts-standards.md` — GDS Service Manual, MOJ security, WCAG 2.2 AA
 - `.claude/context/coding-standards.md` — Language and framework conventions used across CPP
 - `.claude/context/cp-meta-arch.md` — Router for the `cp-meta-arch` knowledge base, which every agent consults (read-only) for facts about CPP capabilities, components, contracts and environments. Clone `hmcts/cp-meta-arch` beside your working repo, or set `CP_META_ARCH_HOME`; without it agents continue but mark those facts as unverified.
 
@@ -98,7 +98,7 @@ For the full programme context (repo categories, build commands, architecture, C
 - Never proceed past a human gate without explicit confirmation.
 - Never invent requirements, ACs, or test data — flag unknowns as open questions.
 - Every story must have a linked Jira ticket before the test stage begins.
-- Accessibility (WCAG 2.1 AA) is non-negotiable for user-facing output.
+- Accessibility (WCAG 2.2 AA) is non-negotiable for user-facing output.
 - Do not store PII, case data, or court reference numbers in artefacts or prompts.
 - If confidence is low, write an ADR and surface it for review.
 # HMCTS Claude Code Configuration
@@ -226,7 +226,7 @@ These are enforced across all agents and stages:
 - Never invent requirements, ACs, or test data — flag unknowns as open questions
 - Every story must have a linked Jira ticket before the test stage begins
 - All code must pass the review checklist before CI is triggered
-- Accessibility (WCAG 2.1 AA) is non-negotiable for any user-facing output
+- Accessibility (WCAG 2.2 AA) is non-negotiable for any user-facing output
 - No PII, case data, or court reference numbers in artefacts or prompts
 - If confidence in a decision is low, write an ADR and surface it for review
 
