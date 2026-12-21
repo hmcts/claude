@@ -123,7 +123,7 @@ if [[ "$gate_state" == "rejected" ]]; then
 fi
 
 tmp="$STATE_FILE.tmp.$$"
-jq --arg repo "$repo" --arg branch "$branch" \
+if ! { jq --arg repo "$repo" --arg branch "$branch" \
    --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
    --arg stage "$stage" --arg state "$gate_state" --arg reason "$reason" \
    --arg downstream "$downstream" \
@@ -131,7 +131,9 @@ jq --arg repo "$repo" --arg branch "$branch" \
     | .gates[$stage] = $state
     | .history = ((.history // []) + [{ts:$ts, stage:$stage, state:$state, reason:$reason}])
     | reduce ($downstream | split(" ") | .[] | select(length > 0)) as $d (.; .gates[$d] = "pending")' \
-   "$STATE_FILE" >"$tmp" 2>/dev/null && mv "$tmp" "$STATE_FILE" || { rm -f "$tmp"; echo "error: could not update gate state" >&2; exit 74; }
+   "$STATE_FILE" >"$tmp" 2>/dev/null && mv "$tmp" "$STATE_FILE"; }; then
+  rm -f "$tmp"; echo "error: could not update gate state" >&2; exit 74
+fi
 
 echo "recorded: $stage -> $decision${reason:+ ($reason)}  [gate: $gate_state]"
 [[ -n "$downstream" ]] && echo "reset to pending:${downstream}"

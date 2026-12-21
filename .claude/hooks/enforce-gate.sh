@@ -258,6 +258,7 @@ case "$tool" in
     # directory it runs in.
     is_read_only "$cmd" && exit 0
     cwd_real="$(canon_path "$PWD")"
+    # shellcheck disable=SC2016  # the backticks are literal characters in the pattern
     while IFS= read -r tok; do
       [[ -n "$tok" ]] && consider "$(canon_path "$tok")" "a shell command on $tok"
     done < <(grep -oE '[^[:space:];|&<>()`=]*docs/pipeline/[^[:space:];|&<>()`]*' <<<"$flat")
@@ -291,6 +292,7 @@ done
 if [[ "${CPP_GATES_OVERRIDE:-0}" == "1" ]]; then
   # Recorded to a gate-local audit log, deliberately not to any telemetry stream:
   # enforcement must not depend on measurement being installed or switched on.
+  # shellcheck disable=SC2015  # best effort: a failed audit write must not stop the override
   mkdir -p "$GATE_DIR" 2>/dev/null &&
   jq -c -n \
     --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \

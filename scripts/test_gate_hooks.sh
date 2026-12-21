@@ -8,6 +8,9 @@
 # Usage: scripts/test_gate_hooks.sh            (both copies)
 #        scripts/test_gate_hooks.sh <hooks-dir> (one copy)
 # Exit 0 = all pass; 1 = one or more failures.
+#
+# shellcheck disable=SC2015  # `check && ok || bad` is the assertion idiom here; ok never fails
+# shellcheck disable=SC2016  # single-quoted $VARS are literal text for the hook under test
 
 set -uo pipefail
 
@@ -185,7 +188,10 @@ for HOOKS in "${DIRS[@]}"; do
   grep -q "after the first of these" <<<"$out" && ok || bad "UserPromptSubmit text missing 'after the first of these'"
 
   # --- /gate with no arguments prints status -----------------------------------
-  (cd "$WORK" && "$HOOKS/record-gate.sh" 2>/dev/null | grep -q "requirements") && ok || bad "record-gate.sh with no args should print status"
+  # Capture first: under pipefail, grep -q can close the pipe before the script
+  # has finished writing, and the SIGPIPE then fails the whole pipeline.
+  out="$(cd "$WORK" && "$HOOKS/record-gate.sh" 2>/dev/null)"
+  grep -q "requirements" <<<"$out" && ok || bad "record-gate.sh with no args should print status"
 
   rm -rf "$TMP"
 done
