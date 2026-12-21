@@ -87,7 +87,7 @@ Stage 5 — see the Hard rules.
 - Never invent requirements, ACs, or test data — flag unknowns as open questions.
 - Every story must have a linked Jira ticket before the test stage begins.
 - All code must pass the review checklist before CI is triggered.
-- Accessibility (WCAG 2.1 AA) is non-negotiable for any user-facing output.
+- Accessibility (WCAG 2.2 AA) is non-negotiable for any user-facing output.
 - Do not store PII, case data, or court reference numbers in artefacts or prompts.
 - If confidence in a decision is low, write an ADR and surface it for review.
 - **Export an HTML artifact** (via `skills/export-design-artifact/`) whenever a decision must be made,

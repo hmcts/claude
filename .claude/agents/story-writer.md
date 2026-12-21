@@ -99,7 +99,7 @@ so that **[benefit]**.
 - [ ] AC-002: Given [context], when [action], then [outcome]
 
 ## NFR links
-- NFR-001 (Accessibility): WCAG 2.1 AA applies to all rendered UI in this story
+- NFR-001 (Accessibility): WCAG 2.2 AA applies to all rendered UI in this story
 
 ## Out of scope for this story
 - [Explicitly excluded to prevent scope creep]

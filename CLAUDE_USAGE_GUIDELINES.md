@@ -40,7 +40,7 @@ Purpose: a short, scannable Do's & Don'ts reference for using Claude (Claude Cod
 | Run the full local build (`mvn clean verify`, `./gradlew test`, `npm run ci:test`) before pushing. | Force-push to `main`/`master` or shared feature branches based on Claude's suggestion. |
 | Ensure **CI pipelines pass** on Azure DevOps — `context-validation.yaml` / `ui-validation.yaml` / `terratest.yaml`. | Merge Claude-generated code with placeholder values, TODOs, or mocked secrets still in place. |
 | Have a human review **Liquibase migrations**, **Drools/RBAC rules**, and **Helm values** even if Claude generated them — use the `migration-reviewer` / `rbac-auditor` / `helm-config-validator` subagents as a first pass. | Accept new dependencies Claude proposes without checking they're in `cp-maven-common-bom` or approved by the platform team. |
-| Keep commits small and revertable when Claude is involved. | Trust Claude on **legal, regulatory, accessibility (WCAG 2.1 AA), or GDS service standard** decisions — escalate to the relevant SME. |
+| Keep commits small and revertable when Claude is involved. | Trust Claude on **legal, regulatory, accessibility (WCAG 2.2 AA), or GDS service standard** decisions — escalate to the relevant SME. |
 
 ---
 
@@ -61,7 +61,7 @@ Purpose: a short, scannable Do's & Don'ts reference for using Claude (Claude Cod
 - **No PII, case data, or court reference numbers** in any Claude prompt, artefact, or memory entry.
 - **No secrets** — ever — in prompts, screenshots, or pasted logs.
 - **Human gate** required before merging Claude-authored migrations, RBAC rules, Helm values, or anything user-facing.
-- **Accessibility (WCAG 2.1 AA)** must be verified by a human for UI work — Claude assists, does not certify.
+- **Accessibility (WCAG 2.2 AA)** must be verified by a human for UI work — Claude assists, does not certify.
 - **No production access** from any Claude-driven workflow.
 
 ---

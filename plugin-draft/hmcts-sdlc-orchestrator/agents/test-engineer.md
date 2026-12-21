@@ -107,7 +107,7 @@ If the story produces any HTML output, scaffold in `cpp-ui-e2e`, not in the app 
 4. **Test data** — wire in `@cpp/platform` builders/presets (`npx cpp generate <preset>` for environment priming). Never hand-roll fixtures.
 5. **Accessibility spec** — add or extend `src/specs/axe/<area>.spec.ts` running `@axe-core/webdriverjs` against every new page. Zero violations is the bar (skill: skills/accessibility-check.md).
 6. **IDAM** — assume specs run under `--idam` in CI; do not add login bypasses.
-7. Flag any component that requires manual WCAG 2.1 AA review (custom focus management, ARIA live regions, keyboard traps).
+7. Flag any component that requires manual WCAG 2.2 AA review (custom focus management, ARIA live regions, keyboard traps).
 
 ### Step 5 — Add contract test stubs
 For any story crossing a service boundary:
