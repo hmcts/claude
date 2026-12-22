@@ -55,7 +55,10 @@ written only by `record-gate.sh`, which runs when the user types `/gate`:
 - `/gate` runs the recorder by command expansion (`` !`…` ``), before the prompt reaches the
   model. Command expansion does not go through `PreToolUse` hooks, so the user's own `/gate`
   is not blocked.
-- `enforce-gate.sh` blocks assistant `Bash` calls that name `record-gate.sh` unless they are
+- `enforce-gate.sh` blocks assistant `Bash` calls that name `record-gate.sh` — by that name,
+  by a glob that expands to it (`hooks/rec*`), or by a name the shell builds around `gate.sh`
+  (`rec{ord,}-gate.sh`); other scripts whose names merely end in `gate.sh` (`aggregate.sh`,
+  `quality-gate.sh`) are left alone — unless they are
   plainly read-only (`cat`, `grep`, …) or the bare `--status` call, any `Bash` call that
   names the state directory, and any `Write`/`Edit`/`MultiEdit` that resolves into it. This
   holds whatever the gate state and ignores `CPP_GATES_OVERRIDE`.

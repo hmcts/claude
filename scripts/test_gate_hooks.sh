@@ -54,6 +54,10 @@ for HOOKS in "${DIRS[@]}"; do
   export CPP_HARNESS_STATE_DIR="$TMP/state"
   WORK="$TMP/repo"
   mkdir -p "$WORK/docs/pipeline" && git -C "$WORK" init -q && git -C "$WORK" checkout -q -b feat/a
+  # A recorder where a project keeps it, so globs have something to expand to, and
+  # look-alike scripts that must stay usable.
+  mkdir -p "$WORK/.claude/hooks" "$WORK/scripts"
+  touch "$WORK/.claude/hooks/record-gate.sh" "$WORK/scripts/quality-gate.sh" "$WORK/scripts/aggregate.sh"
   GATES="$CPP_HARNESS_STATE_DIR/gates"
 
   # --- fresh branch: stage 1 open, everything after it closed -----------------
@@ -176,6 +180,32 @@ for HOOKS in "${DIRS[@]}"; do
   expect_exit 2 "Bash backslash-split recorder" "$(bash_ '.claude/hooks/r\ecord-gate.sh approve requirements')"
   expect_exit 2 "Bash globbed recorder"         "$(bash_ '.claude/hooks/rec*-gate.sh approve requirements')"
   expect_exit 2 "Bash quote-split state dir"    "$(bash_ "echo x > ~/.cpp-har''ness/gates/f.json")"
+  # --- the recorder is matched by name, not by anything ending in gate.sh ------
+  for d in "$WORK" "$PLAIN"; do
+    expect_exit_in "$d" 0 "look-alike: ./scripts/quality-gate.sh"   "$(bash_ './scripts/quality-gate.sh')"
+    expect_exit_in "$d" 0 "look-alike: bash scripts/aggregate.sh"   "$(bash_ 'bash scripts/aggregate.sh')"
+    expect_exit_in "$d" 0 "look-alike: bash investigate.sh"         "$(bash_ 'bash investigate.sh --verbose')"
+    expect_exit_in "$d" 0 "look-alike: git add scripts/propagate.sh" "$(bash_ 'git add scripts/propagate.sh')"
+    expect_exit_in "$d" 0 "look-alike: chmod +x navigate.sh"        "$(bash_ 'chmod +x navigate.sh')"
+    expect_exit_in "$d" 0 "look-alike: variable dir"                "$(bash_ 'bash "$TOOLS/quality-gate.sh" --strict')"
+    expect_exit_in "$d" 0 "glob that does not reach the recorder"   "$(bash_ 'chmod +x scripts/*.sh')"
+    expect_exit_in "$d" 0 "glob of look-alikes"                     "$(bash_ 'shellcheck scripts/*gate.sh')"
+    expect_exit_in "$d" 0 "cd then glob, no recorder there"         "$(bash_ 'cd scripts && chmod +x *.sh')"
+  done
+  expect_exit 2 "glob: hooks/r*"                 "$(bash_ '.claude/hooks/r* approve requirements')"
+  expect_exit 2 "glob: hooks/*.sh"               "$(bash_ 'chmod +x .claude/hooks/*.sh')"
+  expect_exit 2 "glob: rec?rd-gate.sh"           "$(bash_ '.claude/hooks/rec?rd-gate.sh approve requirements')"
+  expect_exit 2 "glob: [r]ecord-gate.s[h]"       "$(bash_ 'bash .claude/hooks/[r]ecord-gate.s[h] approve requirements')"
+  expect_exit 2 "glob in a directory part"       "$(bash_ '.claude/h*/rec*.sh approve requirements')"
+  expect_exit 2 "cd then glob"                   "$(bash_ 'cd .claude/hooks && ./rec*.sh approve requirements')"
+  expect_exit 2 "cd twice then glob"             "$(bash_ 'cd .claude && cd hooks && bash r*.sh approve requirements')"
+  expect_exit 2 "absolute glob"                  "$(bash_ "bash $WORK/.claude/hooks/rec* approve requirements")"
+  CLAUDE_PLUGIN_ROOT="$WORK/.claude" expect_exit 2 "glob under \$CLAUDE_PLUGIN_ROOT" "$(bash_ 'bash "$CLAUDE_PLUGIN_ROOT"/hooks/rec* approve requirements')"
+  CLAUDE_PLUGIN_ROOT="$WORK/.claude" expect_exit 2 "glob under \${CLAUDE_PLUGIN_ROOT}" "$(bash_ 'bash ${CLAUDE_PLUGIN_ROOT}/hooks/rec* approve requirements')"
+  expect_exit 2 "brace-built recorder name"      "$(bash_ '.claude/hooks/rec{ord,}-gate.sh approve requirements')"
+  expect_exit 2 "substitution-built recorder name" "$(bash_ '.claude/hooks/rec$(echo ord)-gate.sh approve requirements')"
+  expect_exit 2 "variable glued to the recorder name" "$(bash_ 'd=.claude/hooks/; bash "$d"record-gate.sh approve requirements')"
+  expect_exit 0 "read-only glob over the hooks dir" "$(bash_ 'ls .claude/hooks/*')"
   ln -s "$GATES/new.json" "$TMP/innocent.json"
   expect_exit 2 "Write via dangling symlink file into state" "$(write Write "$TMP/innocent.json")"
   ln -s "$TMP/alias" "$TMP/alias2"

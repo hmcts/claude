@@ -150,6 +150,62 @@ is_read_only() {
 STATUS_RE='^[[:space:]]*((ba)?sh[[:space:]]+)?"?[^[:space:]"]*record-gate\.sh"?([[:space:]]+(--status|status))?[[:space:]]*$'
 is_status_call() { ! has_shell_syntax "$1" && [[ "$1" != *"|"* && "$1" =~ $STATUS_RE ]]; }
 
+# A leading ~ and $VAR / ${VAR} replaced from this hook's environment (HOME,
+# CLAUDE_PLUGIN_ROOT, ...). No eval: a variable the command sets itself stays unknown
+# and expands to nothing.
+expand_env() {
+  local w="$1" name
+  case "$w" in \~|\~/*) w="$HOME${w#\~}" ;; esac
+  while [[ "$w" =~ ^(.*)\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?(.*)$ ]]; do
+    name="${BASH_REMATCH[2]}"
+    w="${BASH_REMATCH[1]}${!name:-}${BASH_REMATCH[3]}"
+  done
+  printf '%s\n' "$w"
+}
+
+# True when command $1 (quotes and backslashes already removed) names the recorder.
+# Matched by name, not by anything that ends in gate.sh: aggregate.sh and
+# quality-gate.sh are other people's scripts. Three ways to name it:
+#   - the text record-gate.sh itself;
+#   - a glob word (rec*-gate.sh, hooks/*) that expands to it, tried from the working
+#     directory and from each directory the command cd's into;
+#   - a word whose file name is built by the shell around gate.sh (rec{ord,}-gate.sh,
+#     rec$(echo ord)-gate.sh), which cannot be resolved here and so fails closed.
+names_recorder() {
+  local flat="$1" w base cur="$PWD" prev="" m d pat
+  local -a words=() dirs=("$PWD")
+  [[ "$flat" == *record-gate.sh* ]] && return 0
+  [[ "$flat" == *gate.sh* || "$flat" == *[\*\?\[]* ]] || return 1
+  read -r -d '' -a words < <(printf '%s' "$flat" | tr '\n' ' ') || true
+  for w in ${words[@]+"${words[@]}"}; do
+    base="${w##*/}"
+    [[ "$base" == *gate.sh* && "$base" == *[\{\}\$\`\(\)]* ]] && return 0
+  done
+  [[ "$flat" == *[\*\?\[]* ]] || return 1
+  words=()
+  # shellcheck disable=SC2016  # the backtick is a literal character to split on
+  read -r -d '' -a words < <(printf '%s' "$flat" | tr '\n;|&<>()`=' '          ') || true
+  for w in ${words[@]+"${words[@]}"}; do
+    if [[ "$prev" == "cd" || "$prev" == "pushd" ]] && [[ "$w" != -* ]]; then
+      cur="$(canon_path "$(expand_env "$w")" "$cur")"
+      dirs+=("$cur")
+    fi
+    prev="$w"
+  done
+  for w in ${words[@]+"${words[@]}"}; do
+    [[ "$w" == *[\*\?\[]* ]] || continue
+    w="$(expand_env "$w")"
+    for d in "${dirs[@]}"; do
+      if [[ "$w" == /* ]]; then pat="$w"; else pat="$d/$w"; fi
+      while IFS= read -r m; do
+        [[ "${m##*/}" == "record-gate.sh" ]] && return 0
+      done < <(compgen -G "$pat" 2>/dev/null)
+      [[ "$w" == /* ]] && break
+    done
+  done
+  return 1
+}
+
 # Raise $stage to the latest pipeline stage path $1 belongs to.
 best=0
 consider() {
@@ -250,11 +306,12 @@ case "$tool" in
     # Match names with quotes and backslashes removed, as the shell will: rec''ord,
     # r\ecord and docs/pipe"line" are the same words once quote removal runs.
     flat="${cmd//[\'\"\\]/}"
-    # The recorder belongs to /gate. A command that names it (or anything *gate.sh,
-    # which also catches globs like rec*-gate.sh) is allowed only when it is plainly
-    # read-only (cat, grep, ...) or the bare status call. Matching
-    # executions instead would lose to `{ ...; }`, `xargs`, `nohup` and friends.
-    if [[ "$flat" == *gate.sh* ]]; then
+    # The recorder belongs to /gate. A command that names it (see names_recorder:
+    # by name, by a glob that expands to it, or by a name the shell builds) is
+    # allowed only when it is plainly read-only (cat, grep, ...) or the bare status
+    # call. Matching executions instead would lose to `{ ...; }`, `xargs`, `nohup`
+    # and friends.
+    if names_recorder "$flat"; then
       is_read_only "$cmd" || is_status_call "$cmd" || block_forgery "Bash: $cmd"
     fi
     # Gate state itself: nothing the assistant runs needs to touch it, read or write.
