@@ -197,14 +197,22 @@ fi
 [[ "$event" == "PreToolUse" ]] || exit 0
 
 # --- Work out which pipeline stage this tool call is trying to enter ----------
-stage=""; what=""
+stage=""; what=""; names_artefact=""
 
 case "$tool" in
   Task|Agent)
     agent="$(jq -r '.tool_input.subagent_type // empty' <<<"$input" 2>/dev/null)"
     # Installed as a plugin, agents are addressed <plugin>:<agent>
-    # (hmcts-sdlc-orchestrator:story-writer); gate on the bare name.
-    case "${agent##*:}" in
+    # (hmcts-sdlc-orchestrator:story-writer). Gate this plugin's agents and bare
+    # names only: another plugin's agent that happens to share a name
+    # (pr-review-toolkit:code-reviewer, superpowers:code-reviewer) is not a
+    # pipeline stage.
+    case "$agent" in
+      hmcts-sdlc-orchestrator:*) bare="${agent#hmcts-sdlc-orchestrator:}" ;;
+      *:*)                       exit 0 ;;
+      *)                         bare="$agent" ;;
+    esac
+    case "$bare" in
       requirements-analyst)   stage="requirements" ;;
       architecture-designer)  stage="architecture" ;;
       story-writer)           stage="user-story" ;;
@@ -234,6 +242,7 @@ case "$tool" in
     top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
     [[ -n "$top" ]] && use_repo "$top"
     what="a $tool to docs/pipeline/${real##*/docs/pipeline/}"
+    names_artefact=1
     ;;
   Bash)
     cmd="$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null)"
@@ -262,6 +271,7 @@ case "$tool" in
     while IFS= read -r tok; do
       [[ -n "$tok" ]] && consider "$(canon_path "$tok")" "a shell command on $tok"
     done < <(grep -oE '[^[:space:];|&<>()`=]*docs/pipeline/[^[:space:];|&<>()`]*' <<<"$flat")
+    [[ -n "$stage" ]] && names_artefact=1
     if [[ "$flat" == *pipeline* || "$cwd_real/" == */docs/pipeline/* ]]; then
       [[ "$flat" == *adrs* ]]         && consider "docs/pipeline/adrs/"           "a shell command on adrs/"
       [[ "$flat" == *user-stories* ]] && consider "docs/pipeline/user-stories/"   "a shell command on user-stories/"
@@ -273,6 +283,15 @@ case "$tool" in
     ;;
   *) exit 0 ;;
 esac
+
+# --- Only repos that use the pipeline are gated ------------------------------
+# The plugin is enabled per user, so this hook runs in every repo they open. A
+# repo is in the pipeline when it has gate state or a docs/pipeline directory
+# (the same test UserPromptSubmit uses above), or when the call itself names a
+# docs/pipeline artefact: that write is what would create the directory, so
+# letting it through would open every stage of a pipeline that is just starting.
+# Anywhere else a missing state file means "not in the pipeline", not "all pending".
+[[ -n "$names_artefact" || -f "$STATE_FILE" || -d "$repo_root/docs/pipeline" ]] || exit 0
 
 # --- Check every human gate that precedes the requested stage ----------------
 target="$(stage_index "$stage")"

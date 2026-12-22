@@ -68,6 +68,41 @@ for HOOKS in "${DIRS[@]}"; do
   expect_exit 0 "plugin:requirements-analyst" "$(task hmcts-sdlc-orchestrator:requirements-analyst)"
   expect_exit 0 "plugin:research (ungated)"   "$(task hmcts-sdlc-orchestrator:research)"
 
+  # --- another plugin's agent of the same name is not a pipeline stage ---------
+  expect_exit 0 "pr-review-toolkit:code-reviewer" "$(task pr-review-toolkit:code-reviewer)"
+  expect_exit 0 "superpowers:code-reviewer"       "$(task superpowers:code-reviewer)"
+  expect_exit 0 "code-review:code-reviewer"       "$(task code-review:code-reviewer)"
+  expect_exit 0 "other-plugin:deployer"           "$(task other-plugin:deployer)"
+  expect_exit 0 "namespace that only ends in ours" "$(task not-hmcts-sdlc-orchestrator:story-writer)"
+  expect_exit 0 "nested namespace under ours"     "$(task hmcts-sdlc-orchestrator:x:story-writer)"
+  expect_exit 2 "plugin:code-reviewer (ours)"     "$(task hmcts-sdlc-orchestrator:code-reviewer)"
+  expect_exit 2 "bare code-reviewer"              "$(task code-reviewer)"
+
+  # --- a repo that does not use the pipeline is not gated -----------------------
+  # No docs/pipeline and no gate state: a missing state file is "not in the
+  # pipeline" there, not "all pending".
+  PLAIN="$TMP/plain"; mkdir -p "$PLAIN" && git -C "$PLAIN" init -q && git -C "$PLAIN" checkout -q -b feat/p
+  for a in code-reviewer deployer implementation story-writer hmcts-sdlc-orchestrator:code-reviewer pr-review-toolkit:code-reviewer; do
+    expect_exit_in "$PLAIN" 0 "non-pipeline repo: $a" "$(task "$a")"
+  done
+  expect_exit_in "$PLAIN" 0 "non-pipeline repo: Bash naming adrs and a pipeline file" "$(bash_ 'git add docs/adrs azure-pipelines.yml')"
+  CPP_GATES_OVERRIDE=1 expect_exit_in "$PLAIN" 0 "non-pipeline repo: override set" "$(task deployer)"
+  [[ ! -e "$GATES/overrides.jsonl" ]] && ok || bad "override audited for a repo that is not in the pipeline"
+  # Naming a docs/pipeline artefact is entering the pipeline: still gated, or the
+  # first write of a new pipeline could land on any stage.
+  expect_exit_in "$PLAIN" 2 "non-pipeline repo: Write user story" "$(write Write "$PLAIN/docs/pipeline/user-stories/US-1.md")"
+  expect_exit_in "$PLAIN" 2 "non-pipeline repo: Bash write user story" "$(bash_ 'echo hi > docs/pipeline/user-stories/x.md')"
+  expect_exit_in "$PLAIN" 0 "non-pipeline repo: Write requirements.md" "$(write Write "$PLAIN/docs/pipeline/requirements.md")"
+  # Gate state is protected everywhere, pipeline repo or not.
+  expect_exit_in "$PLAIN" 2 "non-pipeline repo: recorder still blocked"   "$(bash_ '.claude/hooks/record-gate.sh approve requirements')"
+  expect_exit_in "$PLAIN" 2 "non-pipeline repo: state dir still blocked"  "$(write Write "$GATES/forged.json")"
+  # Either half of the test brings the repo in: gate state alone, or docs/pipeline alone.
+  (cd "$PLAIN" && "$HOOKS/record-gate.sh" approve requirements >/dev/null 2>&1) || bad "record in the plain repo failed"
+  expect_exit_in "$PLAIN" 2 "gate state alone brings a repo into the pipeline" "$(task story-writer)"
+  expect_exit_in "$PLAIN" 0 "third-party agent still open there"               "$(task superpowers:code-reviewer)"
+  DOCS="$TMP/docsonly"; mkdir -p "$DOCS/docs/pipeline" && git -C "$DOCS" init -q && git -C "$DOCS" checkout -q -b feat/d
+  expect_exit_in "$DOCS" 2 "docs/pipeline alone brings a repo into the pipeline" "$(task code-reviewer)"
+
   # --- artefact writes: Write / Edit / MultiEdit (F3) --------------------------
   expect_exit 2 "Write user story"     "$(write Write "$WORK/docs/pipeline/user-stories/US-1.md")"
   expect_exit 2 "Edit user story"      "$(write Edit "$WORK/docs/pipeline/user-stories/US-1.md")"

@@ -28,13 +28,21 @@ exiting 2 is not an instruction: the tool call does not happen.
 Three surfaces are gated, because gating only the agent leaves the obvious hole open:
 
 - the `Task`/`Agent` call for the next stage's sub-agent — bare (`story-writer`) or
-  plugin-namespaced (`hmcts-sdlc-orchestrator:story-writer`);
+  under this plugin's namespace (`hmcts-sdlc-orchestrator:story-writer`). Another plugin's
+  agent of the same name (`superpowers:code-reviewer`) is not a pipeline stage and is not gated;
 - any `Write`/`Edit`/`MultiEdit` under `docs/pipeline/` — the model skipping the sub-agent and
   writing `user-stories/*.md` itself is the bypass that actually gets used; and
 - `Bash` commands that name a gated `docs/pipeline/` path — or an artefact directory, when
   the command mentions the pipeline or runs inside it — unless the command is plainly
   read-only (`cat`, `grep`, `head`, `ls`, …; not `git`, which can run configured programs).
   This fails closed; see Limits.
+
+Only repos that use the pipeline are gated. The plugin is enabled per user, so the hook runs
+in every repo they open; it gates a repo once that repo has gate state for the branch or a
+`docs/pipeline/` directory, and a call that itself names a `docs/pipeline/` artefact is always
+gated (otherwise the first write of a new pipeline could land on any stage). In any other
+repo a `code-reviewer` or `deployer` agent is none of the pipeline's business and runs
+unchecked. Gate state itself is protected in every repo.
 
 Paths are resolved through symlinks, `..`, `./` and `//` before matching, and gate state is
 read for the repo the artefact lands in, not the repo the session happens to sit in.
