@@ -36,6 +36,27 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
+# First 16 hex characters of the SHA-1 of stdin, from whichever hasher the host has
+# (shasum, sha1sum, openssl — all give the same digest, so the key does not depend on
+# which one ran). Prints nothing and fails if none works: an empty key would put every
+# repo and branch in one shared state file, so callers must never build one from that.
+sha_key() {
+  local data h
+  data="$(cat)"
+  h="$(printf '%s' "$data" | shasum 2>/dev/null | cut -c1-16)"
+  [[ "$h" =~ ^[0-9a-f]{16}$ ]] || h="$(printf '%s' "$data" | sha1sum 2>/dev/null | cut -c1-16)"
+  [[ "$h" =~ ^[0-9a-f]{16}$ ]] || h="$(printf '%s' "$data" | openssl dgst -sha1 -r 2>/dev/null | cut -c1-16)"
+  [[ "$h" =~ ^[0-9a-f]{16}$ ]] || return 1
+  printf '%s\n' "$h"
+}
+
+# Same policy as jq: without a hasher there is no way to tell one repo's gate state
+# from another's, so say so and stand down rather than read the wrong state.
+if ! printf 'probe' | sha_key >/dev/null; then
+  echo "HOOK WARNING: no SHA-1 tool (shasum, sha1sum or openssl) — SDLC gate enforcement is INACTIVE. Install one of them." >&2
+  exit 0
+fi
+
 event="$(jq -r '.hook_event_name // empty' <<<"$input" 2>/dev/null)"
 tool="$(jq -r '.tool_name // empty' <<<"$input" 2>/dev/null)"
 
@@ -83,7 +104,7 @@ use_repo() {
   branch="$(git -C "$repo_root" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
   [[ -z "$branch" ]] && branch="$(git -C "$repo_root" rev-parse --short HEAD 2>/dev/null || true)"
   [[ -z "$branch" ]] && branch="-"
-  key="$(printf '%s|%s' "$repo_root" "$branch" | shasum | cut -c1-16)"
+  key="$(printf '%s|%s' "$repo_root" "$branch" | sha_key)"
   STATE_FILE="$GATE_DIR/$key.json"
 }
 use_repo "$PWD"
@@ -206,14 +227,102 @@ names_recorder() {
   return 1
 }
 
+# True when path $1 is the pipeline directory itself, or a child of it whose name
+# the shell has still to work out (a glob, a brace list, a variable): a command
+# aimed there can land on any artefact, so no single stage describes it.
+is_whole_pipeline() {
+  local child
+  case "$1" in
+    docs/pipeline|*/docs/pipeline) return 0 ;;
+    docs/pipeline/*|*/docs/pipeline/*) child="${1##*docs/pipeline/}"; child="${child%%/*}" ;;
+    *) return 1 ;;
+  esac
+  [[ "$child" == *[\*\?\[\{\$]* ]]
+}
+
+# A command that cannot put an artefact in the working tree even when it names the
+# whole directory: one plain command, no shell syntax or pipe, that is `mkdir` or a
+# git subcommand that only reads the tree or writes the index. Sets $dir_harmless.
+dir_harmless=""
+set_dir_harmless() {
+  local w1 w2 _
+  dir_harmless=""
+  has_shell_syntax "$1" && return 0
+  [[ "$1" == *"|"* ]] && return 0
+  read -r w1 w2 _ <<<"$1"
+  case "$w1" in
+    mkdir) dir_harmless=1 ;;
+    git) case "$w2" in add|status|diff|log|commit) dir_harmless=1 ;; esac ;;
+  esac
+  return 0
+}
+
+# The stage a shell command touching path $1 has to be open for. A named artefact
+# path maps to its own stage. The whole directory maps to the last stage, so every
+# human gate must be open: `cp -r gen/. docs/pipeline/`, `unzip -d docs/pipeline`
+# and `git checkout x -- docs/pipeline` can write any artefact in it.
+# $2, when given, is the path as written: a variable in it may have expanded to
+# nothing in $1, and the child it stood for is still unknown.
+shell_stage() {
+  local s=""
+  if [[ -z "$dir_harmless" ]] && { is_whole_pipeline "$1" || is_whole_pipeline "${2:-}"; }; then
+    s="deploy-sandbox"
+  else
+    s="$(artefact_stage "$1")"; [[ -z "$s" ]] && s="$(artefact_stage "$1/")"
+  fi
+  printf '%s\n' "$s"
+}
+
 # Raise $stage to the latest pipeline stage path $1 belongs to.
 best=0
 consider() {
   local s si
-  s="$(artefact_stage "$1")"; [[ -z "$s" ]] && s="$(artefact_stage "$1/")"
+  s="$(shell_stage "$1" "${3:-}")"
   [[ -z "$s" ]] && return 0
   si="$(stage_index "$s")"
   (( si > best )) && { best="$si"; stage="$s"; what="$2"; }
+  return 0
+}
+
+# Directories a command may be running in: where it starts, plus every `cd`/`pushd`
+# target in turn. Sets CMD_DIRS. A relative path is resolved against each of them.
+cmd_dirs() {
+  local cur="$PWD" prev="" w
+  local -a words=()
+  CMD_DIRS=("$PWD")
+  # shellcheck disable=SC2016  # the backtick is a literal character to split on
+  read -r -d '' -a words < <(printf '%s' "$1" | tr '\n;|&<>()`=' '          ') || true
+  for w in ${words[@]+"${words[@]}"}; do
+    if [[ "$prev" == "cd" || "$prev" == "pushd" ]] && [[ "$w" != -* ]]; then
+      cur="$(canon_path "$(expand_env "$w")" "$cur")"
+      CMD_DIRS+=("$cur")
+    fi
+    prev="$w"
+  done
+}
+
+# The repo a path lands in: the git top level of its nearest existing directory.
+# Prints nothing when that is not inside a repo.
+repo_of() {
+  local dir="$1"
+  until [[ -d "$dir" ]]; do dir="${dir%/*}"; [[ -z "$dir" ]] && dir="/"; done
+  git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true
+}
+
+# Human gates before $stage that are not approved, read from the current STATE_FILE.
+# Sets $blockers and $first_blocker.
+unsatisfied_gates() {
+  local target g gi st
+  target="$(stage_index "$stage")"
+  blockers=""; first_blocker=""
+  for g in $HUMAN_GATES; do
+    gi="$(stage_index "$g")"
+    (( gi >= target )) && continue
+    st="$(gate_status "$g")"
+    [[ "$st" == "approved" || "$st" == "skipped" ]] && continue
+    blockers="$blockers $g=$st"
+    [[ -z "$first_blocker" ]] && first_blocker="$g"
+  done
   return 0
 }
 
@@ -294,8 +403,7 @@ case "$tool" in
     stage="$(artefact_stage "$real")"
     [[ -z "$stage" ]] && exit 0
     # Gate on the repo the artefact lands in, not the one the session sits in.
-    dir="$real"; until [[ -d "$dir" ]]; do dir="${dir%/*}"; [[ -z "$dir" ]] && dir="/"; done
-    top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+    top="$(repo_of "$real")"
     [[ -n "$top" ]] && use_repo "$top"
     what="a $tool to docs/pipeline/${real##*/docs/pipeline/}"
     names_artefact=1
@@ -324,19 +432,57 @@ case "$tool" in
     # directory it runs in.
     is_read_only "$cmd" && exit 0
     cwd_real="$(canon_path "$PWD")"
+    # Each named path is gated on the repo it lands in, as Write is: a path in this
+    # repo raises $stage here, a path in another repo is checked against that
+    # repo's own gates below. Relative paths are tried from every directory the
+    # command may be in (see cmd_dirs), so `cd ../other && echo > docs/pipeline/...`
+    # is read against the other repo too.
+    sess_root="$repo_root"
+    o_tops=(); o_stages=(); o_whats=()
+    # $rest is the command minus the paths that land wholly in other repos, so the
+    # keyword checks below judge this repo on what is left, not on those paths.
+    rest="$flat"
+    cmd_dirs "$flat"
+    set_dir_harmless "$cmd"
     # shellcheck disable=SC2016  # the backticks are literal characters in the pattern
     while IFS= read -r tok; do
-      [[ -n "$tok" ]] && consider "$(canon_path "$tok")" "a shell command on $tok"
-    done < <(grep -oE '[^[:space:];|&<>()`=]*docs/pipeline/[^[:space:];|&<>()`]*' <<<"$flat")
+      [[ -n "$tok" ]] || continue
+      here=""
+      for d in "${CMD_DIRS[@]}"; do
+        real="$(canon_path "$(expand_env "$tok")" "$d")"
+        top="$(repo_of "$real")"
+        lbl="a shell command on $tok"
+        { is_whole_pipeline "$real" || is_whole_pipeline "$tok"; } && lbl="a shell command on the whole pipeline directory ($tok), which can write any artefact; name the artefact path instead"
+        if [[ -z "$top" || "$top" == "$sess_root" ]]; then
+          here=1
+          consider "$real" "$lbl" "$tok"
+        else
+          s="$(shell_stage "$real" "$tok")"
+          [[ -n "$s" ]] && { o_tops+=("$top"); o_stages+=("$s"); o_whats+=("$lbl"); }
+        fi
+        [[ "$tok" == /* || "$tok" == \~* || "$tok" == \$* ]] && break
+      done
+      [[ -z "$here" ]] && rest="${rest//"$tok"/}"
+    done < <(grep -oE '[^[:space:];|&<>()`=]*docs/pipeline[^[:space:];|&<>()`]*' <<<"$flat")
     [[ -n "$stage" ]] && names_artefact=1
-    if [[ "$flat" == *pipeline* || "$cwd_real/" == */docs/pipeline/* ]]; then
-      [[ "$flat" == *adrs* ]]         && consider "docs/pipeline/adrs/"           "a shell command on adrs/"
-      [[ "$flat" == *user-stories* ]] && consider "docs/pipeline/user-stories/"   "a shell command on user-stories/"
-      [[ "$flat" == *test-specs* ]]   && consider "docs/pipeline/test-specs/"     "a shell command on test-specs/"
-      [[ "$flat" == *deploy-notes* ]] && consider "docs/pipeline/deploy-notes.md" "a shell command on deploy-notes.md"
+    if [[ "$rest" == *pipeline* || "$cwd_real/" == */docs/pipeline/* ]]; then
+      [[ "$rest" == *adrs* ]]         && consider "docs/pipeline/adrs/"           "a shell command on adrs/"
+      [[ "$rest" == *user-stories* ]] && consider "docs/pipeline/user-stories/"   "a shell command on user-stories/"
+      [[ "$rest" == *test-specs* ]]   && consider "docs/pipeline/test-specs/"     "a shell command on test-specs/"
+      [[ "$rest" == *deploy-notes* ]] && consider "docs/pipeline/deploy-notes.md" "a shell command on deploy-notes.md"
     fi
     consider "$cwd_real" "a shell command run inside $cwd_real"
-    [[ -z "$stage" ]] && exit 0
+    # Another repo's artefact: if that repo's gates are not open, report that one.
+    sess_stage="$stage"; sess_what="$what"; other_blocked=""
+    for i in ${o_tops[@]+"${!o_tops[@]}"}; do
+      use_repo "${o_tops[$i]}"; stage="${o_stages[$i]}"; what="${o_whats[$i]}"
+      unsatisfied_gates
+      [[ -n "$blockers" ]] && { other_blocked=1; names_artefact=1; break; }
+    done
+    if [[ -z "$other_blocked" ]]; then
+      use_repo "$sess_root"; stage="$sess_stage"; what="$sess_what"
+      [[ -z "$stage" ]] && exit 0
+    fi
     ;;
   *) exit 0 ;;
 esac
@@ -351,16 +497,7 @@ esac
 [[ -n "$names_artefact" || -f "$STATE_FILE" || -d "$repo_root/docs/pipeline" ]] || exit 0
 
 # --- Check every human gate that precedes the requested stage ----------------
-target="$(stage_index "$stage")"
-blockers=""; first_blocker=""
-for g in $HUMAN_GATES; do
-  gi="$(stage_index "$g")"
-  (( gi >= target )) && continue
-  st="$(gate_status "$g")"
-  [[ "$st" == "approved" || "$st" == "skipped" ]] && continue
-  blockers="$blockers $g=$st"
-  [[ -z "$first_blocker" ]] && first_blocker="$g"
-done
+unsatisfied_gates
 
 [[ -z "$blockers" ]] && exit 0
 

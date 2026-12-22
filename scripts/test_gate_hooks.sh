@@ -133,7 +133,7 @@ for HOOKS in "${DIRS[@]}"; do
   expect_exit 0 "Bash unrelated"   "$(bash_ 'git status')"
   expect_exit 2 "Bash sed -i"      "$(bash_ 'sed -i s/a/b/ docs/pipeline/user-stories/x.md')"
   expect_exit 0 "Bash head (read)" "$(bash_ 'head -5 docs/pipeline/user-stories/x.md')"
-  expect_exit 0 "Bash grep into /tmp, no gated path named" "$(bash_ 'grep -r AC docs/pipeline > /tmp/out.txt')"
+  expect_exit 0 "Bash grep -r of the directory (read-only)" "$(bash_ 'grep -r AC docs/pipeline')"
   # Fail closed: anything not on the read-only list that names a locked stage's path is gated.
   expect_exit 2 "Bash sed -n (not on the read-only list)" "$(bash_ 'sed -n 1p docs/pipeline/user-stories/x.md')"
   expect_exit 2 "Bash cp out of a locked stage" "$(bash_ 'cp docs/pipeline/user-stories/x.md /tmp/')"
@@ -142,7 +142,32 @@ for HOOKS in "${DIRS[@]}"; do
   expect_exit 2 "Bash curl -o"       "$(bash_ 'curl -so docs/pipeline/test-specs/a.feature https://example.invalid')"
   expect_exit 2 "Bash ./ in path"    "$(bash_ 'echo hi > docs/pipeline/./user-stories/x.md')"
   expect_exit 2 "Bash cd into pipeline, relative write" "$(bash_ 'cd docs/pipeline && echo hi > user-stories/x.md')"
+  # B3: the pipeline directory itself. A command aimed at the whole directory can
+  # write any artefact, so it needs every human gate open, not none.
+  expect_exit 2 "Bash cp -r into docs/pipeline/"       "$(bash_ 'cp -r /tmp/gen/. docs/pipeline/')"
+  expect_exit 2 "Bash unzip -d docs/pipeline"          "$(bash_ 'unzip stories.zip -d docs/pipeline')"
+  expect_exit 2 "Bash tar -C docs/pipeline"            "$(bash_ 'tar -xf s.tar -C docs/pipeline')"
+  expect_exit 2 "Bash rsync into docs/pipeline/"       "$(bash_ 'rsync -a /tmp/gen/ docs/pipeline/')"
+  expect_exit 2 "Bash git checkout -- docs/pipeline"   "$(bash_ 'git checkout other -- docs/pipeline')"
+  expect_exit 2 "Bash absolute pipeline directory"     "$(bash_ "cp -r /tmp/gen/. $WORK/docs/pipeline")"
+  expect_exit 2 "Bash docs/pipeline/. "                "$(bash_ 'cp -r /tmp/gen/. docs/pipeline/.')"
+  expect_exit 2 "Bash glob child docs/pipeline/*"      "$(bash_ 'rm -rf docs/pipeline/*')"
+  expect_exit 2 "Bash glob child docs/pipeline/u*/"    "$(bash_ 'cp /tmp/x.md docs/pipeline/u*/')"
+  expect_exit 2 "Bash variable child"                  "$(bash_ 'cp /tmp/x.md docs/pipeline/$d/x.md')"
+  expect_exit 2 "Bash cd into docs/pipeline, extract"  "$(bash_ 'cd docs/pipeline && tar -xf /tmp/s.tar')"
+  expect_exit 2 "Bash redirect out of the directory"   "$(bash_ 'grep -r AC docs/pipeline > /tmp/out.txt')"
+  expect_exit 2 "Bash mkdir with a redirect is not plain" "$(bash_ 'mkdir -p docs/pipeline && cp -r /tmp/gen/. docs/pipeline')"
+  expect_exit 2 "Bash git -C is not a plain subcommand"   "$(bash_ 'git -C . checkout other -- docs/pipeline')"
+  expect_exit 0 "Bash mkdir -p docs/pipeline"          "$(bash_ 'mkdir -p docs/pipeline')"
+  expect_exit 0 "Bash git add docs/pipeline"           "$(bash_ 'git add docs/pipeline')"
+  expect_exit 0 "Bash git status docs/pipeline/"       "$(bash_ 'git status docs/pipeline/')"
+  expect_exit 0 "Bash git commit of the directory"     "$(bash_ 'git commit -m stage-1 docs/pipeline')"
+  expect_exit 0 "Bash ls -R docs/pipeline/"            "$(bash_ 'ls -R docs/pipeline/')"
+  expect_exit 0 "Bash a file that is not a gated artefact" "$(bash_ 'cp /tmp/p.html docs/pipeline/artifacts/001-plan.html')"
+  expect_exit 0 "Bash a look-alike directory"          "$(bash_ 'cp -r /tmp/gen/. docs/pipelines/')"
+  expect_exit_in "$PLAIN" 2 "Bash whole directory in a repo with no pipeline yet" "$(bash_ 'cp -r /tmp/gen/. docs/pipeline/')"
   mkdir -p "$WORK/docs/pipeline/user-stories"
+  expect_exit_in "$WORK/docs/pipeline" 2 "Bash cwd in docs/pipeline, extract here" "$(bash_ 'tar -xf /tmp/s.tar')"
   expect_exit_in "$WORK/docs/pipeline" 2 "Bash cwd in docs/pipeline, relative write" "$(bash_ 'echo hi > user-stories/x.md')"
   expect_exit_in "$WORK/docs/pipeline/user-stories" 2 "Bash cwd in user-stories, bare write" "$(bash_ 'echo hi > x.md')"
   expect_exit_in "$WORK/docs/pipeline/user-stories" 0 "Bash cwd in user-stories, read" "$(bash_ 'ls')"
@@ -230,6 +255,29 @@ for HOOKS in "${DIRS[@]}"; do
   OTHER="$TMP/other"; mkdir -p "$OTHER/docs/pipeline" && git -C "$OTHER" init -q && git -C "$OTHER" checkout -q -b feat/x
   expect_exit 2 "Write into another repo with its gates pending" "$(write Write "$OTHER/docs/pipeline/user-stories/US-9.md")"
   expect_exit 0 "Write user story here once gates approved"      "$(write Write "$WORK/docs/pipeline/user-stories/US-9.md")"
+  # The same by shell: the Bash route reads the gates of the repo each path lands in.
+  expect_exit 2 "Bash redirect into another repo with its gates pending" \
+    "$(bash_ "echo hi > $OTHER/docs/pipeline/user-stories/US-9.md")"
+  expect_exit 2 "Bash cd into another repo, relative artefact path" \
+    "$(bash_ "cd $OTHER && echo hi > docs/pipeline/user-stories/US-9.md")"
+  expect_exit 2 "Bash naming this repo and a pending one" \
+    "$(bash_ "cp $WORK/docs/pipeline/user-stories/US-9.md $OTHER/docs/pipeline/user-stories/US-9.md")"
+  expect_exit 0 "Bash requirements in another repo is stage 1, never gated" \
+    "$(bash_ "echo hi > $OTHER/docs/pipeline/requirements.md")"
+  expect_exit 0 "Bash user story here once gates approved" \
+    "$(bash_ "echo hi > $WORK/docs/pipeline/user-stories/US-9.md")"
+  # ...and the other way round: this repo's pending gates do not close an approved one.
+  for g in requirements architecture; do
+    (cd "$OTHER" && "$HOOKS/record-gate.sh" approve "$g" >/dev/null 2>&1) || bad "record in the other repo failed"
+  done
+  expect_exit 0 "Bash redirect into another repo once its gates are approved" \
+    "$(bash_ "echo hi > $OTHER/docs/pipeline/user-stories/US-9.md")"
+  expect_exit_in "$PLAIN" 0 "Bash from a non-pipeline repo into an approved one" \
+    "$(bash_ "echo hi > $OTHER/docs/pipeline/user-stories/US-9.md")"
+  expect_exit_in "$DOCS" 0 "Bash from a pending repo into an approved one, absolute path" \
+    "$(bash_ "echo hi > $OTHER/docs/pipeline/user-stories/US-9.md")"
+  expect_exit_in "$OTHER" 2 "Bash from an approved repo into a pending one" \
+    "$(bash_ "echo hi > $DOCS/docs/pipeline/user-stories/US-9.md")"
 
   # --- reject rewinds downstream ----------------------------------------------
   record user-story approve
@@ -257,6 +305,36 @@ for HOOKS in "${DIRS[@]}"; do
   # has finished writing, and the SIGPIPE then fails the whole pipeline.
   out="$(cd "$WORK" && "$HOOKS/record-gate.sh" 2>/dev/null)"
   grep -q "requirements" <<<"$out" && ok || bad "record-gate.sh with no args should print status"
+
+  # --- B1: the state key never comes out empty ---------------------------------
+  # A host without shasum must still key state per repo and branch (sha1sum or
+  # openssl give the same digest), and with no hasher at all nothing may be
+  # recorded: an empty key is one state file shared by every repo and branch.
+  NOSHA="$TMP/nosha"; NOHASH="$TMP/nohash"; mkdir -p "$NOSHA" "$NOHASH"
+  printf '#!/bin/sh\nexit 1\n' > "$NOSHA/shasum"; chmod +x "$NOSHA/shasum"
+  for t in shasum sha1sum openssl; do cp "$NOSHA/shasum" "$NOHASH/$t"; done
+  KA="$TMP/key-a"; KB="$TMP/key-b"
+  for r in "$KA" "$KB"; do
+    mkdir -p "$r/docs/pipeline" && git -C "$r" init -q && git -C "$r" checkout -q -b "feat/$(basename "$r")"
+  done
+  export CPP_HARNESS_STATE_DIR="$TMP/state-b1"
+  for g in requirements architecture; do
+    (cd "$KA" && PATH="$NOSHA:$PATH" "$HOOKS/record-gate.sh" approve "$g" >/dev/null 2>&1) \
+      || bad "record without shasum failed for $g"
+  done
+  [[ ! -e "$TMP/state-b1/gates/.json" ]] && ok || bad "empty state key: gates/.json written without shasum"
+  out="$(cd "$KB" && PATH="$NOSHA:$PATH" "$HOOKS/record-gate.sh" --status 2>/dev/null)"
+  grep -q "approved" <<<"$out" && bad "approvals in repo A show in repo B without shasum" || ok
+  PATH="$NOSHA:$PATH" expect_exit_in "$KA" 0 "without shasum: approved repo passes" "$(task story-writer)"
+  PATH="$NOSHA:$PATH" expect_exit_in "$KB" 2 "without shasum: unapproved repo still blocked" "$(task story-writer)"
+  expect_exit_in "$KA" 0 "key is the same whichever hasher ran" "$(task story-writer)"
+  # No hasher at all: the recorder refuses, the enforcer warns and stands down.
+  export CPP_HARNESS_STATE_DIR="$TMP/state-b1n"
+  (cd "$KA" && PATH="$NOHASH:$PATH" "$HOOKS/record-gate.sh" approve requirements >/dev/null 2>&1) \
+    && bad "record-gate.sh recorded with no hasher" || ok
+  [[ -z "$(ls -A "$TMP/state-b1n/gates" 2>/dev/null)" ]] && ok || bad "state written with no hasher"
+  out="$(cd "$KB" && printf '%s' "$(task story-writer)" | PATH="$NOHASH:$PATH" "$HOOKS/enforce-gate.sh" 2>&1 >/dev/null)"
+  grep -q "INACTIVE" <<<"$out" && ok || bad "no warning when no hasher is available"
 
   rm -rf "$TMP"
 done

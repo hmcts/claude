@@ -53,6 +53,20 @@ EOF
 # Exact membership of a word in a space-separated set.
 in_set() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
 
+# First 16 hex characters of the SHA-1 of stdin, from whichever hasher the host has
+# (shasum, sha1sum, openssl — all give the same digest, so the key does not depend on
+# which one ran). Prints nothing and fails if none works: an empty key would put every
+# repo and branch in one shared state file, so callers must never build one from that.
+sha_key() {
+  local data h
+  data="$(cat)"
+  h="$(printf '%s' "$data" | shasum 2>/dev/null | cut -c1-16)"
+  [[ "$h" =~ ^[0-9a-f]{16}$ ]] || h="$(printf '%s' "$data" | sha1sum 2>/dev/null | cut -c1-16)"
+  [[ "$h" =~ ^[0-9a-f]{16}$ ]] || h="$(printf '%s' "$data" | openssl dgst -sha1 -r 2>/dev/null | cut -c1-16)"
+  [[ "$h" =~ ^[0-9a-f]{16}$ ]] || return 1
+  printf '%s\n' "$h"
+}
+
 STATE_DIR="${CPP_HARNESS_STATE_DIR:-$HOME/.cpp-harness}"
 GATE_DIR="$STATE_DIR/gates"
 
@@ -64,7 +78,10 @@ repo="$(basename "$repo_root")"
 branch="$(git -C "$repo_root" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
 [[ -z "$branch" ]] && branch="$(git -C "$repo_root" rev-parse --short HEAD 2>/dev/null || true)"
 [[ -z "$branch" ]] && branch="-"
-key="$(printf '%s|%s' "$repo_root" "$branch" | shasum | cut -c1-16)"
+key="$(printf '%s|%s' "$repo_root" "$branch" | sha_key)" || {
+  echo "error: no SHA-1 tool found (shasum, sha1sum or openssl) — cannot key gate state to this repo and branch" >&2
+  exit 69
+}
 STATE_FILE="$GATE_DIR/$key.json"
 
 command -v jq >/dev/null 2>&1 || { echo "error: jq is required" >&2; exit 69; }

@@ -45,7 +45,11 @@ repo a `code-reviewer` or `deployer` agent is none of the pipeline's business an
 unchecked. Gate state itself is protected in every repo.
 
 Paths are resolved through symlinks, `..`, `./` and `//` before matching, and gate state is
-read for the repo the artefact lands in, not the repo the session happens to sit in.
+read for the repo the artefact lands in, not the repo the session happens to sit in. That holds
+for `Write`/`Edit`/`MultiEdit` and for shell commands alike: each `docs/pipeline/` path a command
+names is checked against its own repo's gates, with relative paths tried from the starting
+directory and from every `cd`/`pushd` target. A path reached some other way (a variable set
+earlier, a script that writes it) is read against the session repo.
 
 Gate state lives in `~/.cpp-harness/gates/<hash>.json`, keyed by **repo + branch**, and is
 written only by `record-gate.sh`, which runs when the user types `/gate`:
@@ -97,7 +101,7 @@ The remaining Don'ts (review every line, architect sign-off on event flows, WCAG
 
 ## Install
 
-1. Ensure `jq` is installed (`brew install jq` on macOS).
+1. Ensure `jq` is installed (`brew install jq` on macOS). The gate hooks also need one SHA-1 tool — `shasum`, `sha1sum` or `openssl`; macOS and stock Ubuntu ship one, a minimal container may not.
 2. Merge the contents of [`settings.example.json`](./settings.example.json) into your `~/.claude/settings.json` (or your project's `.claude/settings.json`).
    - The example uses `$HOME/cpp/cpp-claude/.claude/hooks/...`. Adjust the path if your workspace lives elsewhere.
 3. Restart Claude Code so hooks are loaded.
@@ -154,6 +158,16 @@ Set `CPP_HOOKS_DISABLE=1` in the environment to bypass for one session. Use spar
 - **Pattern matching is heuristic.** A determined paste of base64'd secrets won't be caught. Hooks raise the floor; they don't replace judgment.
 - **Gate enforcement fails open if `jq` is missing.** Blocking every tool call on a tooling
   gap would be worse than the gap, so `enforce-gate.sh` warns loudly and exits 0. Install `jq`.
+  The same applies when no SHA-1 tool (`shasum`, `sha1sum`, `openssl`) is present: gate state
+  is keyed by a hash of repo and branch, so without one `record-gate.sh` refuses to record and
+  `enforce-gate.sh` warns and exits 0 rather than read another repo's state.
+- **A shell command aimed at the whole `docs/pipeline` directory needs every human gate open.**
+  `cp -r gen/. docs/pipeline/`, `unzip -d docs/pipeline`, `git checkout x -- docs/pipeline`, or a
+  child named by a glob or variable (`docs/pipeline/*`) can write any artefact, so they are gated
+  as the last stage. Name the artefact path instead (`docs/pipeline/requirements.md`) and the
+  command is gated on that stage only. Left alone: read-only commands, and a single plain
+  `mkdir` or `git add|status|diff|log|commit` of the directory, which cannot put an artefact in
+  the working tree. The same applies to a command run from inside `docs/pipeline`.
 - **The gate's `Bash` checks fail closed, but they read text, not intent.** Names are matched
   after quote and backslash removal and paths after symlink resolution, but indirection gets
   past any text check: a script written elsewhere and then run, a name built from a variable
