@@ -5,10 +5,13 @@ The plugin is a hand-maintained copy of the repo's agents, skills, context,
 commands and hooks. A change made on one side only ships different behaviour
 to plugin users than to repo users, silently. This check fails on:
 
-  1. Mirror drift  - a file that differs, or exists on one side only.
+  1. Mirror drift  - a file that differs, or exists on one side only. A hook
+                     path may differ: `.claude/hooks/` in the repo is
+                     `${CLAUDE_PLUGIN_ROOT}/hooks/` in the plugin.
   2. Hook wiring   - settings.example.json and the plugin's hooks.json wire
                      different scripts to different events or tools.
-  3. Hook scripts  - a script that is not executable, or not wired at all,
+  3. Hook scripts  - a script that is not executable, or that nothing runs
+                     (not wired to an event and not called by a command),
                      or a wired script that does not exist.
 
 Exits 1 if any check fails; all violations are reported in one run.
@@ -33,6 +36,10 @@ MIRRORED_DIRS = ["agents", "skills", "context", "commands", "hooks"]
 REPO_ONLY = {"hooks/README.md", "hooks/settings.example.json"}
 PLUGIN_ONLY = {"hooks/hooks.json"}
 IGNORED_NAMES = {".DS_Store"}
+
+# The same hook script is addressed differently on each side.
+REPO_HOOK_PATH = b".claude/hooks/"
+PLUGIN_HOOK_PATH = b"${CLAUDE_PLUGIN_ROOT}/hooks/"
 
 REPO_WIRING = REPO_SIDE / "hooks" / "settings.example.json"
 PLUGIN_WIRING = PLUGIN_SIDE / "hooks" / "hooks.json"
@@ -69,7 +76,10 @@ def check_mirror() -> None:
     for f in sorted(plugin_files - repo_files - PLUGIN_ONLY):
         fail(f"[mirror] only in plugin-draft: {f} (copy it to .claude/ or add it to PLUGIN_ONLY)")
     for f in sorted(repo_files & plugin_files):
-        if not filecmp.cmp(REPO_SIDE / f, PLUGIN_SIDE / f, shallow=False):
+        if filecmp.cmp(REPO_SIDE / f, PLUGIN_SIDE / f, shallow=False):
+            continue
+        plugin_bytes = (PLUGIN_SIDE / f).read_bytes().replace(PLUGIN_HOOK_PATH, REPO_HOOK_PATH)
+        if plugin_bytes != (REPO_SIDE / f).read_bytes():
             fail(f"[mirror] content differs: {f}")
 
 
@@ -111,13 +121,20 @@ def check_wiring() -> tuple[set[str], set[str]]:
 # ---------------------------------------------------------------------------
 # Check 3 - hook scripts exist, are executable, and are wired
 # ---------------------------------------------------------------------------
+def called_by_commands(side: Path) -> set[str]:
+    """Hook scripts that a slash command runs, such as record-gate.sh via /gate."""
+    text = "".join(p.read_text(encoding="utf-8") for p in (side / "commands").rglob("*.md"))
+    return {p.name for p in (side / "hooks").glob("*.sh") if f"hooks/{p.name}" in text}
+
+
 def check_scripts(hooks_dir: Path, wired: set[str]) -> None:
     where = hooks_dir.relative_to(REPO)
     scripts = {p.name for p in hooks_dir.glob("*.sh")}
+    called = called_by_commands(hooks_dir.parent)
     for name in sorted(wired - scripts):
         fail(f"[scripts] {where}: wired script {name} does not exist")
-    for name in sorted(scripts - wired):
-        fail(f"[scripts] {where}/{name} is not wired to any event, so it never runs")
+    for name in sorted(scripts - wired - called):
+        fail(f"[scripts] {where}/{name} is not wired to any event or called by a command, so it never runs")
     for name in sorted(scripts):
         if not os.access(hooks_dir / name, os.X_OK):
             fail(f"[scripts] {where}/{name} is not executable (git update-index --chmod=+x)")
