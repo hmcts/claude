@@ -39,7 +39,7 @@
         ]
       },
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
@@ -48,15 +48,11 @@
           {
             "type": "command",
             "command": "$HOME/cpp/cpp-claude/.claude/hooks/block-pii.sh"
-          },
-          {
-            "type": "command",
-            "command": "$HOME/cpp/cpp-claude/.claude/hooks/guard-paths.sh"
           }
         ]
       },
       {
-        "matcher": "Read",
+        "matcher": "Read|Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
