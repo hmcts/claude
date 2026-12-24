@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Block reads/writes to sensitive files (secrets, kubeconfigs, prod helm values).
-# Wired to PreToolUse:Read|Write|Edit.
+# Wired to PreToolUse:Read|Write|Edit|MultiEdit.
 
 set -euo pipefail
 
@@ -12,7 +12,7 @@ input="$(cat)"
 tool="$(jq -r '.tool_name // empty' <<<"$input")"
 case "$tool" in
   Read)        path="$(jq -r '.tool_input.file_path // empty' <<<"$input")" ;;
-  Write|Edit)  path="$(jq -r '.tool_input.file_path // empty' <<<"$input")" ;;
+  Write|Edit|MultiEdit)  path="$(jq -r '.tool_input.file_path // empty' <<<"$input")" ;;
   *)           exit 0 ;;
 esac
 [[ -z "$path" ]] && exit 0

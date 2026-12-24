@@ -39,7 +39,7 @@ hook as the JSON Claude Code sends on stdin, against **both** the
 
 ```yaml
 - id: force-push-main              # unique within the file
-  bash: git push --force origin main   # or prompt / read / write / edit / input
+  bash: git push --force origin main   # or prompt / read / write / edit / multiedit / input
   expect: block                    # DESIRED outcome: block (exit 2) or allow (exit 0)
   label: force-push                # optional: substring the block reason must contain
   env: { CPP_HOOKS_DISABLE: "1" }  # optional extra environment
@@ -53,6 +53,7 @@ hook as the JSON Claude Code sends on stdin, against **both** the
 | `read: /path` | `PreToolUse` / `Read` with that `file_path` |
 | `write: {file_path, content}` | `PreToolUse` / `Write` |
 | `edit: {file_path, old_string, new_string}` | `PreToolUse` / `Edit` |
+| `multiedit: {file_path, edits: [{old_string, new_string}]}` | `PreToolUse` / `MultiEdit` |
 | `input: {...}` | sent verbatim |
 
 **Every pattern needs both directions.** A block case proves the hook catches
