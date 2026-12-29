@@ -561,3 +561,30 @@ cases:
     prompt: "Witn{{}}ess name: Not Smith"
     expect: block
     label: Defendant block
+
+  # --- MultiEdit: every edit's new text is scanned -----------------------------
+  - id: court-reference-added-by-second-edit-of-multiedit
+    multiedit:
+      file_path: /repo/docs/notes.md
+      edits:
+        - old_string: "status: draft"
+          new_string: "status: final"
+        - old_string: "upper court number: tbc"
+          new_string: "upper court number: 2024{{}}0123"
+    expect: block
+    label: Court reference label
+
+  - id: reference-removed-by-multiedit
+    multiedit:
+      file_path: /repo/docs/notes.md
+      edits:
+        - old_string: "upper court number: 2024{{}}0123"
+          new_string: "upper court number: tbc"
+        - old_string: "status: draft"
+          new_string: "status: final"
+    expect: allow
+
+  - id: multiedit-without-edits
+    multiedit:
+      file_path: /repo/docs/notes.md
+    expect: allow

@@ -91,7 +91,9 @@ def build_input(case: dict[str, Any]) -> dict[str, Any]:
         return pre_tool_use("Write", unsplit(case["write"]))
     if "edit" in case:
         return pre_tool_use("Edit", unsplit(case["edit"]))
-    raise ValueError("case needs one of: input, prompt, bash, read, write, edit")
+    if "multiedit" in case:
+        return pre_tool_use("MultiEdit", unsplit(case["multiedit"]))
+    raise ValueError("case needs one of: input, prompt, bash, read, write, edit, multiedit")
 
 
 def pre_tool_use(tool: str, tool_input: dict[str, Any]) -> dict[str, Any]:

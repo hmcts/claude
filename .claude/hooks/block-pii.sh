@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Block prompts / file edits that look like they contain CPP case data or PII.
-# Wired to UserPromptSubmit and PreToolUse:Write|Edit.
+# Wired to UserPromptSubmit and PreToolUse:Write|Edit|MultiEdit.
 # Pattern set is intentionally conservative; tune via CPP_PII_ALLOW env if needed.
 
 set -euo pipefail
@@ -20,6 +20,8 @@ case "$event" in
     case "$tool" in
       Write)  text="$(jq -r '.tool_input.content // empty'    <<<"$input")"; where="Write content" ;;
       Edit)   text="$(jq -r '.tool_input.new_string // empty' <<<"$input")"; where="Edit new_string" ;;
+      # MultiEdit: every edit's new text, one per line, so a hit in any edit blocks the call.
+      MultiEdit) text="$(jq -r '[.tool_input.edits[]?.new_string // empty] | join("\n")' <<<"$input")"; where="MultiEdit new_string" ;;
       *)      exit 0 ;;
     esac
     ;;
