@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Block prompts / file edits that contain likely secrets.
-# Wired to UserPromptSubmit and PreToolUse:Write|Edit.
+# Wired to UserPromptSubmit and PreToolUse:Write|Edit|MultiEdit.
 # Exit 2 + stderr -> Claude Code blocks the action and shows the reason.
 
 set -euo pipefail
@@ -22,6 +22,8 @@ case "$event" in
     case "$tool" in
       Write)  text="$(jq -r '.tool_input.content // empty'    <<<"$input")"; where="Write content" ;;
       Edit)   text="$(jq -r '.tool_input.new_string // empty' <<<"$input")"; where="Edit new_string" ;;
+      # MultiEdit: every edit's new text, one per line, so a hit in any edit blocks the call.
+      MultiEdit) text="$(jq -r '[.tool_input.edits[]?.new_string // empty] | join("\n")' <<<"$input")"; where="MultiEdit new_string" ;;
       *)      exit 0 ;;
     esac
     ;;

@@ -298,3 +298,39 @@ cases:
     read: /var/root/.kube/config
     expect: block
     known_gap: "/var/root is not recognised as a home directory"
+
+  # --- MultiEdit is guarded like Write and Edit --------------------------------
+  - id: multiedit-named-env-file
+    multiedit:
+      file_path: /repo/config/app.env
+      edits:
+        - old_string: "LOG_LEVEL=info"
+          new_string: "LOG_LEVEL=debug"
+    expect: block
+    label: dotenv file
+
+  - id: multiedit-prod-helm-values
+    multiedit:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-prod.yaml
+      edits:
+        - old_string: "replicaCount: 3"
+          new_string: "replicaCount: 4"
+    expect: block
+    label: prod Helm values
+
+  - id: multiedit-prod-flux-cluster
+    multiedit:
+      file_path: /work/cpp-flux-config/clusters/prod-uks/apps.yaml
+      edits:
+        - old_string: "resources: []"
+          new_string: "resources: [a]"
+    expect: block
+    label: prod Flux cluster config
+
+  - id: multiedit-dev-helm-values
+    multiedit:
+      file_path: /work/cpp-helm-chart/charts/hearing/values-dev.yaml
+      edits:
+        - old_string: "replicaCount: 1"
+          new_string: "replicaCount: 2"
+    expect: allow
